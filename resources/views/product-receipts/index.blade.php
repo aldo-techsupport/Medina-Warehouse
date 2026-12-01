@@ -169,6 +169,28 @@
         font-weight: 600;
         display: inline-block;
     }
+    .pr-date-chip {
+        border-radius: 16px;
+        padding: 3px 10px;
+        font-size: 11.5px;
+        font-weight: 600;
+        text-decoration: none !important;
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        transition: all 0.15s ease;
+    }
+    .pr-date-chip:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+    .pr-date-chip.active {
+        background: #1e293b;
+        border-color: #1e293b;
+        color: #ffffff !important;
+    }
     #prVideoModal {
         z-index: 1060 !important;
     }
@@ -177,10 +199,21 @@
 
 @section('content')
 
+@php
+    $dateParams = array_filter([
+        'date_from' => $dateFrom ?: null,
+        'date_to' => $dateTo ?: null,
+    ]);
+    $todayStr = now()->toDateString();
+    $yesterdayStr = now()->subDay()->toDateString();
+    $last7Str = now()->subDays(6)->toDateString();
+    $monthStartStr = now()->startOfMonth()->toDateString();
+@endphp
+
 <!-- KPI Summary Cards -->
 <div class="row mb-3">
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
-        <a href="{{ route('product-receipts.index') }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
+        <a href="{{ route('product-receipts.index', $dateParams) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #eff6ff; color: #2563eb; font-size: 18px;">
                     <i class="fas fa-boxes-stacked"></i>
@@ -195,7 +228,7 @@
     </div>
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
-        <a href="{{ route('product-receipts.index', ['status' => 'all']) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
+        <a href="{{ route('product-receipts.index', array_merge($dateParams, ['status' => 'all'])) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #f1f5f9; color: #334155; font-size: 18px;">
                     <i class="fas fa-receipt"></i>
@@ -210,7 +243,7 @@
     </div>
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
-        <a href="{{ route('product-receipts.index', array_filter(['product' => $selectedProductKey ?: null, 'status' => 'belum_proses'])) }}" class="card shadow-sm border-0 pr-kpi-card h-100" style="background: {{ $belumProsesCount > 0 ? '#fffbeb' : '#ffffff' }}; border-color: {{ $belumProsesCount > 0 ? '#fcd34d' : '#e2e8f0' }} !important;">
+        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'belum_proses']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100" style="background: {{ $belumProsesCount > 0 ? '#fffbeb' : '#ffffff' }}; border-color: {{ $belumProsesCount > 0 ? '#fcd34d' : '#e2e8f0' }} !important;">
             <div class="card-body p-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #fef3c7; color: #d97706; font-size: 18px;">
                     <i class="fas fa-hourglass-half"></i>
@@ -225,7 +258,7 @@
     </div>
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
-        <a href="{{ route('product-receipts.index', array_filter(['product' => $selectedProductKey ?: null, 'status' => 'sudah_selesai'])) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
+        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'sudah_selesai']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #ecfdf5; color: #059669; font-size: 18px;">
                     <i class="fas fa-circle-check"></i>
@@ -251,7 +284,7 @@
                         <i class="fas fa-tags text-primary mr-1"></i> Daftar Produk ({{ $totalProductsCount }})
                     </span>
                     @if($selectedProductKey !== '')
-                        <a href="{{ route('product-receipts.index', array_filter(['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null])) }}" class="text-xs font-weight-bold text-primary">
+                        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null]))) }}" class="text-xs font-weight-bold text-primary">
                             Lihat Semua
                         </a>
                     @endif
@@ -266,7 +299,7 @@
 
             <div class="pr-product-list" id="sidebarProductList">
                 <!-- Option: Semua Produk -->
-                <a href="{{ route('product-receipts.index', array_filter(['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null])) }}"
+                <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null]))) }}"
                    class="pr-product-item {{ $selectedProductKey === '' ? 'active' : '' }}"
                    data-product-search="semua produk">
                     <div class="pr-product-thumb-placeholder mr-2" style="background: #eff6ff; color: #2563eb; border-color: #bfdbfe;">
@@ -285,12 +318,12 @@
                 @forelse($productCatalog as $pItem)
                     @php
                         $isSelected = $selectedProductKey === $pItem['key'];
-                        $productUrl = route('product-receipts.index', array_filter([
+                        $productUrl = route('product-receipts.index', array_filter(array_merge($dateParams, [
                             'product' => $pItem['key'],
                             'status' => $statusFilter !== 'all' ? $statusFilter : null,
                             'carrier' => $carrierFilter ?: null,
                             'search' => $searchQuery ?: null,
-                        ]));
+                        ])));
                     @endphp
                     <a href="{{ $productUrl }}"
                        class="pr-product-item {{ $isSelected ? 'active' : '' }}"
@@ -355,7 +388,7 @@
                                 <small class="text-muted">SKU: <strong>{{ $selectedProduct['sku'] }}</strong> • Total {{ $selectedProduct['total_orders'] }} Resi ({{ $selectedProduct['total_qty'] }} Pcs)</small>
                             </div>
                         </div>
-                        <a href="{{ route('product-receipts.index', array_filter(['status' => $statusFilter !== 'all' ? $statusFilter : null])) }}" class="btn btn-xs btn-outline-secondary font-weight-bold">
+                        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null]))) }}" class="btn btn-xs btn-outline-secondary font-weight-bold">
                             <i class="fas fa-arrow-left mr-1"></i> Semua Produk
                         </a>
                     @else
@@ -365,6 +398,14 @@
                             </h6>
                             <small class="text-muted">
                                 Menampilkan <strong>{{ count($displayedGroups) }}</strong> produk • <strong>{{ $displayedReceiptsTotal }}</strong> baris resi ({{ number_format($displayedQtyTotal) }} Pcs)
+                                @if($dateFrom !== '' || $dateTo !== '')
+                                    <span class="badge badge-dark ml-1">
+                                        <i class="far fa-calendar-alt mr-1"></i>
+                                        {{ $dateFrom !== '' ? \Carbon\Carbon::parse($dateFrom)->format('d M Y') : '...' }}
+                                        —
+                                        {{ $dateTo !== '' ? \Carbon\Carbon::parse($dateTo)->format('d M Y') : '...' }}
+                                    </span>
+                                @endif
                             </small>
                         </div>
                     @endif
@@ -375,8 +416,14 @@
                     <div class="text-xs font-weight-bold text-uppercase text-muted mb-2">Filter Status Proses:</div>
                     <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
                         @php
-                            $baseParams = array_filter([
+                            $baseParams = array_filter(array_merge($dateParams, [
                                 'product' => $selectedProductKey ?: null,
+                                'carrier' => $carrierFilter ?: null,
+                                'search' => $searchQuery ?: null,
+                            ]));
+                            $nonDateParams = array_filter([
+                                'product' => $selectedProductKey ?: null,
+                                'status' => $statusFilter !== 'all' ? $statusFilter : null,
                                 'carrier' => $carrierFilter ?: null,
                                 'search' => $searchQuery ?: null,
                             ]);
@@ -408,12 +455,40 @@
                     </div>
                 </div>
 
-                <!-- Search, Product Select (Mobile + Quick Switch), & Ekspedisi Form -->
+                <!-- Quick Date Preset Chips -->
+                <div class="mb-3">
+                    <div class="text-xs font-weight-bold text-uppercase text-muted mb-2">Filter Tanggal Cepat:</div>
+                    <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
+                        <a href="{{ route('product-receipts.index', $nonDateParams) }}"
+                           class="pr-date-chip {{ $activeDatePreset === 'all' ? 'active' : '' }}">
+                            <i class="far fa-calendar mr-1"></i> Semua Tanggal
+                        </a>
+                        <a href="{{ route('product-receipts.index', array_merge($nonDateParams, ['date_from' => $todayStr, 'date_to' => $todayStr])) }}"
+                           class="pr-date-chip {{ $activeDatePreset === 'today' ? 'active' : '' }}">
+                            Hari Ini
+                        </a>
+                        <a href="{{ route('product-receipts.index', array_merge($nonDateParams, ['date_from' => $yesterdayStr, 'date_to' => $yesterdayStr])) }}"
+                           class="pr-date-chip {{ $activeDatePreset === 'yesterday' ? 'active' : '' }}">
+                            Kemarin
+                        </a>
+                        <a href="{{ route('product-receipts.index', array_merge($nonDateParams, ['date_from' => $last7Str, 'date_to' => $todayStr])) }}"
+                           class="pr-date-chip {{ $activeDatePreset === 'last_7_days' ? 'active' : '' }}">
+                            7 Hari Terakhir
+                        </a>
+                        <a href="{{ route('product-receipts.index', array_merge($nonDateParams, ['date_from' => $monthStartStr, 'date_to' => $todayStr])) }}"
+                           class="pr-date-chip {{ $activeDatePreset === 'this_month' ? 'active' : '' }}">
+                            Bulan Ini
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Search, Date Range, Product Select, & Ekspedisi Form -->
                 <form action="{{ route('product-receipts.index') }}" method="GET">
                     <input type="hidden" name="status" value="{{ $statusFilter }}">
-                    <div class="row align-items-center">
-                        <!-- Product Select Dropdown (Always accessible on mobile & quick-switch on desktop) -->
-                        <div class="col-12 col-md-4 mb-2 mb-md-0">
+                    <div class="row align-items-end">
+                        <!-- Product Select Dropdown -->
+                        <div class="col-12 col-md-4 mb-2">
+                            <label class="text-xs text-muted font-weight-bold mb-1">Produk</label>
                             <select name="product" class="form-control form-control-sm" onchange="this.form.submit()">
                                 <option value="">-- Semua Produk ({{ $totalProductsCount }}) --</option>
                                 @foreach($productCatalog as $pOption)
@@ -424,34 +499,47 @@
                             </select>
                         </div>
 
-                        <!-- Search Input -->
-                        <div class="col-12 col-md-4 mb-2 mb-md-0">
-                            <div class="input-group input-group-sm">
-                                <div class="input-group-prepend">
-                                    <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
-                                </div>
-                                <input type="text" name="search" class="form-control border-left-0"
-                                       placeholder="Cari resi, Order SN, produk, pembeli..."
-                                       value="{{ $searchQuery }}">
-                            </div>
+                        <!-- Date From -->
+                        <div class="col-6 col-md-3 mb-2">
+                            <label class="text-xs text-muted font-weight-bold mb-1">Dari Tanggal</label>
+                            <input type="date" name="date_from" class="form-control form-control-sm" value="{{ $dateFrom }}">
+                        </div>
+
+                        <!-- Date To -->
+                        <div class="col-6 col-md-3 mb-2">
+                            <label class="text-xs text-muted font-weight-bold mb-1">Sampai Tanggal</label>
+                            <input type="date" name="date_to" class="form-control form-control-sm" value="{{ $dateTo }}">
                         </div>
 
                         <!-- Carrier Dropdown -->
-                        <div class="col-7 col-md-2 mb-2 mb-md-0">
+                        <div class="col-12 col-md-2 mb-2">
+                            <label class="text-xs text-muted font-weight-bold mb-1">Ekspedisi</label>
                             <select name="carrier" class="form-control form-control-sm" onchange="this.form.submit()">
-                                <option value="">Semua Ekspedisi</option>
+                                <option value="">Semua</option>
                                 @foreach($carriersList as $cName)
                                     <option value="{{ $cName }}" {{ $carrierFilter === $cName ? 'selected' : '' }}>{{ $cName }}</option>
                                 @endforeach
                             </select>
                         </div>
 
+                        <!-- Search Input -->
+                        <div class="col-12 col-md-9 mb-2 mb-md-0">
+                            <div class="input-group input-group-sm">
+                                <div class="input-group-prepend">
+                                    <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                                </div>
+                                <input type="text" name="search" class="form-control border-left-0"
+                                       placeholder="Cari resi, Order SN, produk, SKU, varian, atau pembeli..."
+                                       value="{{ $searchQuery }}">
+                            </div>
+                        </div>
+
                         <!-- Submit & Reset -->
-                        <div class="col-5 col-md-2 d-flex" style="gap: 4px;">
+                        <div class="col-12 col-md-3 d-flex" style="gap: 4px;">
                             <button type="submit" class="btn btn-sm btn-primary btn-block font-weight-bold">
-                                Filter
+                                <i class="fas fa-filter mr-1"></i> Terapkan
                             </button>
-                            @if($selectedProductKey !== '' || $statusFilter !== 'all' || $carrierFilter !== '' || $searchQuery !== '')
+                            @if($selectedProductKey !== '' || $statusFilter !== 'all' || $carrierFilter !== '' || $searchQuery !== '' || $dateFrom !== '' || $dateTo !== '')
                                 <a href="{{ route('product-receipts.index') }}" class="btn btn-sm btn-outline-secondary" title="Reset Semua Filter">
                                     <i class="fas fa-undo"></i>
                                 </a>
@@ -493,7 +581,7 @@
                                 <div style="min-width: 0;">
                                     <div class="font-weight-bold text-dark" style="font-size: 13.5px; line-height: 1.3;">
                                         @if($selectedProductKey !== $group['key'])
-                                            <a href="{{ route('product-receipts.index', array_filter(['product' => $group['key'], 'status' => $statusFilter !== 'all' ? $statusFilter : null])) }}" class="text-dark">
+                                            <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $group['key'], 'status' => $statusFilter !== 'all' ? $statusFilter : null]))) }}" class="text-dark">
                                                 {{ $group['name'] }}
                                             </a>
                                         @else
@@ -511,12 +599,12 @@
                             <!-- Quick Per-Product Actions -->
                             <div class="d-flex flex-wrap align-items-center" style="gap: 4px;">
                                 @if($selectedProductKey === '')
-                                    <a href="{{ route('product-receipts.index', ['product' => $group['key'], 'status' => 'belum_proses']) }}"
+                                    <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'belum_proses'])) }}"
                                        class="btn btn-xs {{ $group['belum_proses_count'] > 0 ? 'btn-outline-warning' : 'btn-outline-secondary' }} font-weight-bold"
                                        title="Lihat hanya resi Belum Proses untuk produk ini">
                                         Belum: {{ $group['belum_proses_count'] }}
                                     </a>
-                                    <a href="{{ route('product-receipts.index', ['product' => $group['key'], 'status' => 'sudah_selesai']) }}"
+                                    <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'sudah_selesai'])) }}"
                                        class="btn btn-xs {{ $group['sudah_selesai_count'] > 0 ? 'btn-outline-success' : 'btn-outline-secondary' }} font-weight-bold"
                                        title="Lihat hanya resi Sudah Selesai untuk produk ini">
                                         Selesai: {{ $group['sudah_selesai_count'] }}
@@ -553,7 +641,7 @@
                                     @endif
                                     untuk produk ini.
                                 </div>
-                                <a href="{{ route('product-receipts.index', ['product' => $group['key'], 'status' => 'all']) }}" class="btn btn-xs btn-outline-primary mt-2 font-weight-bold">
+                                <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'all'])) }}" class="btn btn-xs btn-outline-primary mt-2 font-weight-bold">
                                     Tampilkan Semua Status Produk Ini
                                 </a>
                             </div>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ShopeeOrder;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -25,7 +26,18 @@ class ProductReceiptController extends Controller
         $searchQuery = trim((string) $request->input('search', ''));
         $searchLower = Str::lower($searchQuery);
 
-        $orders = ShopeeOrder::query()
+        $dateFromCarbon = $this->parseDateFilter($request->input('date_from'));
+        $dateToCarbon = $this->parseDateFilter($request->input('date_to'));
+
+        if ($dateFromCarbon && $dateToCarbon && $dateFromCarbon->gt($dateToCarbon)) {
+            [$dateFromCarbon, $dateToCarbon] = [$dateToCarbon, $dateFromCarbon];
+        }
+
+        $dateFrom = $dateFromCarbon ? $dateFromCarbon->toDateString() : '';
+        $dateTo = $dateToCarbon ? $dateToCarbon->toDateString() : '';
+        $activeDatePreset = $this->resolveDatePreset($dateFrom, $dateTo);
+
+        $ordersQuery = ShopeeOrder::query()
             ->select([
                 'id',
                 'order_sn',
@@ -40,9 +52,17 @@ class ProductReceiptController extends Controller
                 'shipped_at',
                 'delivered_at',
             ])
-            ->with(['packingRecords:id,shopee_order_id,status,packer_name,video_path,video_duration,created_at'])
-            ->latest()
-            ->get();
+            ->with(['packingRecords:id,shopee_order_id,status,packer_name,video_path,video_duration,created_at']);
+
+        if ($dateFromCarbon) {
+            $ordersQuery->where('created_at', '>=', $dateFromCarbon->copy()->startOfDay());
+        }
+
+        if ($dateToCarbon) {
+            $ordersQuery->where('created_at', '<=', $dateToCarbon->copy()->endOfDay());
+        }
+
+        $orders = $ordersQuery->latest()->get();
 
         // Unique carriers for filter dropdown
         $carriersList = $orders
@@ -258,6 +278,9 @@ class ProductReceiptController extends Controller
             'statusFilter',
             'carrierFilter',
             'searchQuery',
+            'dateFrom',
+            'dateTo',
+            'activeDatePreset',
             'carriersList',
             'totalProductsCount',
             'totalOrdersCount',
@@ -269,6 +292,65 @@ class ProductReceiptController extends Controller
             'displayedQtyTotal',
             'visibleTrackingNumbers'
         ));
+    }
+
+    /**
+     * Safely parse a YYYY-MM-DD date string from query parameters.
+     */
+    private function parseDateFilter(mixed $value): ?Carbon
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) !== 1) {
+            return null;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $trimmed);
+            if ($parsed && $parsed->toDateString() === $trimmed) {
+                return $parsed;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Detect which quick date preset matches the current date range.
+     */
+    private function resolveDatePreset(string $dateFrom, string $dateTo): string
+    {
+        if ($dateFrom === '' && $dateTo === '') {
+            return 'all';
+        }
+
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $sevenDaysAgo = now()->subDays(6)->toDateString();
+        $monthStart = now()->startOfMonth()->toDateString();
+
+        if ($dateFrom === $today && $dateTo === $today) {
+            return 'today';
+        }
+
+        if ($dateFrom === $yesterday && $dateTo === $yesterday) {
+            return 'yesterday';
+        }
+
+        if ($dateFrom === $sevenDaysAgo && $dateTo === $today) {
+            return 'last_7_days';
+        }
+
+        if ($dateFrom === $monthStart && $dateTo === $today) {
+            return 'this_month';
+        }
+
+        return 'custom';
     }
 
     /**

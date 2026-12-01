@@ -4,6 +4,7 @@ use App\Models\PackingRecord;
 use App\Models\Role;
 use App\Models\ShopeeOrder;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Hash;
 
 beforeEach(function () {
@@ -276,4 +277,95 @@ test('it handles multi-product orders, variant deduplication, search, and carrie
         ]))
         ->assertStatus(200)
         ->assertSee('RESI-MULTI-001');
+});
+
+test('it filters product receipts by date range combined with product and process status', function () {
+    $oldOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-DATE-OLD',
+        'tracking_number' => 'RESI-DATE-OLD',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 100000,
+        'buyer_username' => 'buyer_old',
+        'items_data' => [
+            ['item_sku' => 'SKU-DATE-A', 'item_name' => 'Produk Tanggal A', 'model_quantity_purchased' => 1],
+        ],
+    ]);
+    $oldOrder->forceFill(['created_at' => Carbon::parse('2026-11-01 10:00:00')])->save();
+
+    $midOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-DATE-MID',
+        'tracking_number' => 'RESI-DATE-MID-PENDING',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 100000,
+        'buyer_username' => 'buyer_mid',
+        'items_data' => [
+            ['item_sku' => 'SKU-DATE-A', 'item_name' => 'Produk Tanggal A', 'model_quantity_purchased' => 1],
+        ],
+    ]);
+    $midOrder->forceFill(['created_at' => Carbon::parse('2026-11-10 14:30:00')])->save();
+
+    $midDoneOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-DATE-MID-DONE',
+        'tracking_number' => 'RESI-DATE-MID-DONE',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'PROCESSED',
+        'total_amount' => 100000,
+        'buyer_username' => 'buyer_mid_done',
+        'items_data' => [
+            ['item_sku' => 'SKU-DATE-A', 'item_name' => 'Produk Tanggal A', 'model_quantity_purchased' => 1],
+        ],
+    ]);
+    $midDoneOrder->forceFill(['created_at' => Carbon::parse('2026-11-12 09:15:00')])->save();
+
+    $newOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-DATE-NEW',
+        'tracking_number' => 'RESI-DATE-NEW',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 100000,
+        'buyer_username' => 'buyer_new',
+        'items_data' => [
+            ['item_sku' => 'SKU-DATE-A', 'item_name' => 'Produk Tanggal A', 'model_quantity_purchased' => 1],
+        ],
+    ]);
+    $newOrder->forceFill(['created_at' => Carbon::parse('2026-11-25 18:00:00')])->save();
+
+    // Date range 2026-11-05 to 2026-11-15 with status=belum_proses shows only RESI-DATE-MID-PENDING
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-date-a',
+            'date_from' => '2026-11-05',
+            'date_to' => '2026-11-15',
+            'status' => 'belum_proses',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-DATE-MID-PENDING')
+        ->assertDontSee('RESI-DATE-MID-DONE')
+        ->assertDontSee('RESI-DATE-OLD')
+        ->assertDontSee('RESI-DATE-NEW');
+
+    // Reversed dates (date_from > date_to) are swapped gracefully
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'date_from' => '2026-11-15',
+            'date_to' => '2026-11-05',
+            'status' => 'sudah_selesai',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-DATE-MID-DONE')
+        ->assertDontSee('RESI-DATE-MID-PENDING')
+        ->assertDontSee('RESI-DATE-OLD')
+        ->assertDontSee('RESI-DATE-NEW');
+
+    // Invalid date inputs are ignored cleanly without error
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'date_from' => 'not-a-date',
+            'date_to' => '2026-99-99',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-DATE-OLD')
+        ->assertSee('RESI-DATE-NEW');
 });
