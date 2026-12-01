@@ -9,6 +9,7 @@ use App\Models\ShopeeSetting;
 use App\Models\StockMutation;
 use App\Services\AiService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 
 class DashboardController extends Controller
 {
@@ -17,11 +18,104 @@ class DashboardController extends Controller
         $todayStart = today()->startOfDay();
         $todayEnd = today()->endOfDay();
 
-        $totalProducts = Product::count();
-        $totalStock = (int) Product::sum('stock');
-        $totalAssetValue = Product::selectRaw('SUM(stock * purchase_price) as total_val')->value('total_val') ?? 0;
-        $lowStockCount = Product::whereColumn('stock', '<=', 'safety_stock')->count();
-        $todayMutationsCount = StockMutation::whereBetween('created_at', [$todayStart, $todayEnd])->count();
+        $metrics = Cache::remember('dashboard_metrics_v1', 30, function () use ($todayStart, $todayEnd) {
+            $productStats = Product::selectRaw('
+                COUNT(*) as total_products,
+                COALESCE(SUM(stock), 0) as total_stock,
+                COALESCE(SUM(stock * purchase_price), 0) as total_asset_value,
+                SUM(CASE WHEN stock <= safety_stock THEN 1 ELSE 0 END) as low_stock_count,
+                SUM(CASE WHEN shopee_item_id IS NOT NULL THEN 1 ELSE 0 END) as shopee_connected_count
+            ')->first();
+
+            $todayMutationsCount = StockMutation::whereBetween('created_at', [$todayStart, $todayEnd])->count();
+
+            $todayPrefix = date('ymd');
+            $excludedStatuses = ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED'];
+
+            $todayShopeeStats = ShopeeOrder::whereNotIn('order_status', $excludedStatuses)
+                ->where(function ($q) use ($todayStart, $todayEnd, $todayPrefix) {
+                    $q->whereBetween('created_at', [$todayStart, $todayEnd])
+                        ->orWhere('order_sn', 'like', "{$todayPrefix}%");
+                })
+                ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as amt')
+                ->first();
+
+            $statusStats = ShopeeOrder::selectRaw('order_status, COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as amt')
+                ->groupBy('order_status')
+                ->get()
+                ->keyBy('order_status');
+
+            $totalShopeeSales = 0.0;
+            $totalShopeeOrders = 0;
+            foreach ($statusStats as $status => $row) {
+                if (! in_array($status, $excludedStatuses, true)) {
+                    $totalShopeeOrders += (int) $row->cnt;
+                    $totalShopeeSales += (float) $row->amt;
+                }
+            }
+
+            $sevenDaysAgo = today()->subDays(6)->startOfDay();
+            $sevenDaysPrefix = $sevenDaysAgo->format('ymd');
+
+            $mutationAggregates = StockMutation::whereBetween('created_at', [$sevenDaysAgo, $todayEnd])
+                ->whereIn('type', ['inbound', 'outbound', 'shopee_sale'])
+                ->selectRaw('DATE(created_at) as m_date, type, SUM(qty) as total_qty')
+                ->groupBy('m_date', 'type')
+                ->get()
+                ->groupBy('m_date');
+
+            $shopeeDailyCounts = ShopeeOrder::where('order_sn', '>=', $sevenDaysPrefix)
+                ->whereNotIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN'])
+                ->selectRaw('SUBSTRING(order_sn, 1, 6) as o_prefix, COUNT(*) as total_orders')
+                ->groupBy('o_prefix')
+                ->pluck('total_orders', 'o_prefix');
+
+            $chartLabels = [];
+            $chartInbound = [];
+            $chartOutbound = [];
+            $chartShopee = [];
+
+            for ($i = 6; $i >= 0; $i--) {
+                $date = today()->subDays($i);
+                $dateStr = $date->toDateString();
+                $datePrefix = $date->format('ymd');
+                $chartLabels[] = $date->translatedFormat('d M');
+
+                $dayData = $mutationAggregates->get($dateStr, collect());
+
+                $chartInbound[] = (int) ($dayData->firstWhere('type', 'inbound')?->total_qty ?? 0);
+                $chartOutbound[] = abs((int) ($dayData->firstWhere('type', 'outbound')?->total_qty ?? 0));
+                $chartShopee[] = (int) ($shopeeDailyCounts->get($datePrefix) ?? 0);
+            }
+
+            $readyToShipOrders = (int) ($statusStats->get('READY_TO_SHIP')?->cnt ?? 0);
+
+            return [
+                'totalProducts' => (int) ($productStats->total_products ?? 0),
+                'totalStock' => (int) ($productStats->total_stock ?? 0),
+                'totalAssetValue' => (float) ($productStats->total_asset_value ?? 0),
+                'lowStockCount' => (int) ($productStats->low_stock_count ?? 0),
+                'shopeeConnectedCount' => (int) ($productStats->shopee_connected_count ?? 0),
+                'todayMutationsCount' => $todayMutationsCount,
+                'todayShopeeOrders' => (int) ($todayShopeeStats->cnt ?? 0),
+                'todayShopeeSales' => (float) ($todayShopeeStats->amt ?? 0),
+                'totalShopeeSales' => $totalShopeeSales,
+                'totalShopeeOrders' => $totalShopeeOrders,
+                'releasedShopeeSales' => (float) ($statusStats->get('COMPLETED')?->amt ?? 0),
+                'escrowShopeeSales' => (float) ($statusStats->get('READY_TO_SHIP')?->amt ?? 0)
+                    + (float) ($statusStats->get('PROCESSED')?->amt ?? 0),
+                'readyToShipOrders' => $readyToShipOrders,
+                'inTransitOrders' => (int) ($statusStats->get('PROCESSED')?->cnt ?? 0),
+                'completedShopeeOrders' => (int) ($statusStats->get('COMPLETED')?->cnt ?? 0),
+                'activePackingOrders' => $readyToShipOrders,
+                'chartLabels' => $chartLabels,
+                'chartInbound' => $chartInbound,
+                'chartOutbound' => $chartOutbound,
+                'chartShopee' => $chartShopee,
+            ];
+        });
+
+        extract($metrics);
 
         // AI Daily Intelligence
         $latestAiAnalysis = null;
@@ -36,76 +130,11 @@ class DashboardController extends Controller
             }
         }
 
-        // Shopee metrics: Exclude cancelled & returned orders to reflect real Shopee income
-        $todayPrefix = date('ymd');
-        $shopeeConnectedCount = Product::whereNotNull('shopee_item_id')->count();
-
-        $validShopeeOrders = ShopeeOrder::whereNotIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED']);
-
-        // Today's Shopee orders & sales
-        $todayShopeeQuery = (clone $validShopeeOrders)->where(function ($q) use ($todayStart, $todayEnd, $todayPrefix) {
-            $q->whereBetween('created_at', [$todayStart, $todayEnd])
-                ->orWhere('order_sn', 'like', "{$todayPrefix}%");
-        });
-        $todayShopeeOrders = (clone $todayShopeeQuery)->count();
-        $todayShopeeSales = (float) (clone $todayShopeeQuery)->sum('total_amount');
-
-        // Total sales all-time and valid orders count
-        $totalShopeeSales = (float) (clone $validShopeeOrders)->sum('total_amount');
-        $totalShopeeOrders = (clone $validShopeeOrders)->count();
-
-        // Penghasilan resmi Shopee:
-        // 1. Dana Dilepas / Cair (COMPLETED)
-        $releasedShopeeSales = (float) ShopeeOrder::where('order_status', 'COMPLETED')->sum('total_amount');
-        // 2. Dana Akan Dilepas / Escrow (READY_TO_SHIP & PROCESSED)
-        $escrowShopeeSales = (float) ShopeeOrder::whereIn('order_status', ['READY_TO_SHIP', 'PROCESSED'])->sum('total_amount');
-
-        // Status breakdown: Khusus pesanan masuk ready to ship vs dalam perjalanan kurir
-        $readyToShipOrders = ShopeeOrder::where('order_status', 'READY_TO_SHIP')->count();
-        $inTransitOrders = ShopeeOrder::where('order_status', 'PROCESSED')->count();
-        $completedShopeeOrders = ShopeeOrder::where('order_status', 'COMPLETED')->count();
-        $activePackingOrders = $readyToShipOrders;
-
         // Recent Mutations & Low Stock Items
         $recentMutations = StockMutation::with('product')->latest()->take(8)->get();
         $lowStockProducts = Product::whereColumn('stock', '<=', 'safety_stock')->orderBy('stock')->take(6)->get();
 
-        // Chart Data: Last 7 days mutations & Shopee sales (Single grouped queries)
-        $sevenDaysAgo = today()->subDays(6)->startOfDay();
-        $sevenDaysPrefix = $sevenDaysAgo->format('ymd');
-
-        $mutationAggregates = StockMutation::whereBetween('created_at', [$sevenDaysAgo, $todayEnd])
-            ->whereIn('type', ['inbound', 'outbound', 'shopee_sale'])
-            ->selectRaw('DATE(created_at) as m_date, type, SUM(qty) as total_qty')
-            ->groupBy('m_date', 'type')
-            ->get()
-            ->groupBy('m_date');
-
-        $shopeeDailyCounts = ShopeeOrder::where('order_sn', '>=', $sevenDaysPrefix)
-            ->whereNotIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN'])
-            ->selectRaw('SUBSTRING(order_sn, 1, 6) as o_prefix, COUNT(*) as total_orders')
-            ->groupBy('o_prefix')
-            ->pluck('total_orders', 'o_prefix');
-
-        $chartLabels = [];
-        $chartInbound = [];
-        $chartOutbound = [];
-        $chartShopee = [];
-
-        for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i);
-            $dateStr = $date->toDateString();
-            $datePrefix = $date->format('ymd');
-            $chartLabels[] = $date->translatedFormat('d M');
-
-            $dayData = $mutationAggregates->get($dateStr, collect());
-
-            $chartInbound[] = (int) ($dayData->firstWhere('type', 'inbound')?->total_qty ?? 0);
-            $chartOutbound[] = abs((int) ($dayData->firstWhere('type', 'outbound')?->total_qty ?? 0));
-            $chartShopee[] = (int) ($shopeeDailyCounts->get($datePrefix) ?? 0);
-        }
-
-        $allProducts = Product::where('status', 'active')->select(['id', 'sku', 'name', 'unit', 'stock'])->orderBy('name')->get();
+        $allProducts = Product::where('status', 'active')->select(['id', 'sku', 'name', 'unit', 'stock', 'selling_price'])->orderBy('name')->get();
         $shopeeSetting = ShopeeSetting::current();
 
         return view('dashboard.index', compact(

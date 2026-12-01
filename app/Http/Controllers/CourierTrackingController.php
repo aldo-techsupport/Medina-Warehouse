@@ -103,44 +103,43 @@ class CourierTrackingController extends Controller
         // Paginate results
         $packages = $query->latest()->paginate(15)->withQueryString();
 
-        // Calculate KPI Metrics for dashboard badges
-        $totalCount = ShopeeOrder::count();
+        // Calculate KPI Metrics for dashboard badges (single conditional aggregate query, cached 30s)
+        $kpi = Cache::remember('courier_kpi_summary', 30, function () {
+            $fiveDaysAgo = now()->subDays(5)->toDateTimeString();
 
-        $delayed5DaysCount = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
-            ->where(function ($q) {
-                $q->whereNull('logistics_status')
-                    ->orWhere('logistics_status', '!=', 'LOGISTICS_DELIVERED');
-            })
-            ->where(function ($q) {
-                $q->where('created_at', '<=', now()->subDays(5))
-                    ->orWhere('shipped_at', '<=', now()->subDays(5));
-            })
-            ->count();
+            $row = ShopeeOrder::selectRaw("
+                COUNT(*) as total_count,
+                SUM(CASE WHEN order_status NOT IN ('COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED')
+                    AND (logistics_status IS NULL OR logistics_status != 'LOGISTICS_DELIVERED')
+                    AND (created_at <= ? OR shipped_at <= ?) THEN 1 ELSE 0 END) as delayed_5_days_count,
+                SUM(CASE WHEN order_status NOT IN ('COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED')
+                    AND (logistics_status IS NULL OR logistics_status != 'LOGISTICS_DELIVERED') THEN 1 ELSE 0 END) as in_transit_count,
+                SUM(CASE WHEN order_status = 'COMPLETED' OR logistics_status = 'LOGISTICS_DELIVERED' THEN 1 ELSE 0 END) as delivered_count,
+                SUM(CASE WHEN order_status IN ('CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED')
+                    OR logistics_status IN ('LOGISTICS_CANCEL', 'LOGISTICS_RETURN') THEN 1 ELSE 0 END) as cancelled_count,
+                SUM(CASE WHEN order_status = 'READY_TO_SHIP'
+                    AND (logistics_status IS NULL OR logistics_status = 'LOGISTICS_NOT_START') THEN 1 ELSE 0 END) as ready_to_ship_count,
+                SUM(CASE WHEN logistics_status IN ('LOGISTICS_DELIVERY_FAILED', 'LOGISTICS_COD_REJECTED') THEN 1 ELSE 0 END) as failed_count
+            ", [$fiveDaysAgo, $fiveDaysAgo])->first();
 
-        $inTransitCount = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
-            ->where(function ($q) {
-                $q->whereNull('logistics_status')
-                    ->orWhere('logistics_status', '!=', 'LOGISTICS_DELIVERED');
-            })
-            ->count();
+            return [
+                'totalCount' => (int) ($row->total_count ?? 0),
+                'delayed5DaysCount' => (int) ($row->delayed_5_days_count ?? 0),
+                'inTransitCount' => (int) ($row->in_transit_count ?? 0),
+                'deliveredCount' => (int) ($row->delivered_count ?? 0),
+                'cancelledCount' => (int) ($row->cancelled_count ?? 0),
+                'readyToShipCount' => (int) ($row->ready_to_ship_count ?? 0),
+                'failedCount' => (int) ($row->failed_count ?? 0),
+            ];
+        });
 
-        $deliveredCount = ShopeeOrder::where(function ($q) {
-            $q->where('order_status', 'COMPLETED')
-                ->orWhere('logistics_status', 'LOGISTICS_DELIVERED');
-        })->count();
-
-        $cancelledCount = ShopeeOrder::where(function ($q) {
-            $q->whereIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED'])
-                ->orWhereIn('logistics_status', ['LOGISTICS_CANCEL', 'LOGISTICS_RETURN']);
-        })->count();
-
-        $readyToShipCount = ShopeeOrder::where('order_status', 'READY_TO_SHIP')
-            ->where(function ($q) {
-                $q->whereNull('logistics_status')
-                    ->orWhere('logistics_status', 'LOGISTICS_NOT_START');
-            })->count();
-
-        $failedCount = ShopeeOrder::whereIn('logistics_status', ['LOGISTICS_DELIVERY_FAILED', 'LOGISTICS_COD_REJECTED'])->count();
+        $totalCount = $kpi['totalCount'];
+        $delayed5DaysCount = $kpi['delayed5DaysCount'];
+        $inTransitCount = $kpi['inTransitCount'];
+        $deliveredCount = $kpi['deliveredCount'];
+        $cancelledCount = $kpi['cancelledCount'];
+        $readyToShipCount = $kpi['readyToShipCount'];
+        $failedCount = $kpi['failedCount'];
 
         $cachedCarriers = Cache::remember('courier_unique_carriers_list', 1800, function () {
             return ShopeeOrder::whereNotNull('shipping_carrier')

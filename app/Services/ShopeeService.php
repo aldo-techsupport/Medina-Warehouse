@@ -938,10 +938,14 @@ class ShopeeService
         }
 
         try {
-            $response = $this->client(25)->post('/api/v1/products/pull');
+            $response = $this->client(8)->post('/api/v1/products/pull');
             $data = $response->json() ?? [];
 
             if (! $response->successful() || empty($data['success'])) {
+                if ($response->serverError()) {
+                    Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
+                }
+
                 return [
                     'success' => false,
                     'error' => $data['error'] ?? 'Gagal menarik produk dari OpenShopee API',
@@ -960,6 +964,8 @@ class ShopeeService
             ];
         } catch (Exception $e) {
             Log::warning('OpenShopee API pullAndSyncProducts error: '.$e->getMessage());
+            Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
+            Cache::put('shopee_live_products_sync_lock', time(), now()->addMinutes(2));
 
             return ['success' => false, 'error' => $e->getMessage()];
         }
@@ -977,10 +983,14 @@ class ShopeeService
         }
 
         try {
-            $response = $this->client(25)->post('/api/v1/orders/pull', ['days' => $days]);
+            $response = $this->client(8)->post('/api/v1/orders/pull', ['days' => $days]);
             $data = $response->json() ?? [];
 
             if (! $response->successful() || empty($data['success'])) {
+                if ($response->serverError()) {
+                    Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
+                }
+
                 return [
                     'success' => false,
                     'error' => $data['error'] ?? 'Gagal menarik pesanan dari OpenShopee API',
@@ -998,6 +1008,8 @@ class ShopeeService
             ];
         } catch (Exception $e) {
             Log::warning('OpenShopee API pullAndSyncOrders error: '.$e->getMessage());
+            Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
+            Cache::put('shopee_live_orders_sync_lock', time(), now()->addMinutes(2));
 
             return ['success' => false, 'error' => $e->getMessage()];
         }
@@ -1380,12 +1392,16 @@ class ShopeeService
             return ['success' => false, 'offline_buffered' => true, 'error' => 'Server OpenShopee API sedang pemeliharaan; menampilkan data gudang lokal terakhir.'];
         }
 
+        if (! $force && Cache::has('shopee_daemon_active')) {
+            return ['success' => true, 'daemon' => true, 'message' => 'Data produk disinkronkan real-time oleh background daemon.'];
+        }
+
         $cacheKey = 'shopee_live_products_sync_lock';
         if (! $force && Cache::has($cacheKey)) {
             return ['success' => true, 'cached' => true, 'message' => 'Data produk sudah sinkron dengan OpenShopee API terbaru.'];
         }
 
-        Cache::put($cacheKey, time(), now()->addSeconds(max(1, $seconds)));
+        Cache::put($cacheKey, time(), now()->addSeconds(max(30, $seconds)));
 
         return $this->pullAndSyncProducts($mutationService);
     }
@@ -1405,12 +1421,16 @@ class ShopeeService
             return ['success' => false, 'offline_buffered' => true, 'error' => 'Server OpenShopee API sedang pemeliharaan; menampilkan data pesanan lokal terakhir.'];
         }
 
+        if (! $force && Cache::has('shopee_daemon_active')) {
+            return ['success' => true, 'daemon' => true, 'message' => 'Data pesanan disinkronkan real-time oleh background daemon.'];
+        }
+
         $cacheKey = 'shopee_live_orders_sync_lock';
         if (! $force && Cache::has($cacheKey)) {
             return ['success' => true, 'cached' => true, 'message' => 'Data pesanan sudah sinkron dengan OpenShopee API terbaru.'];
         }
 
-        Cache::put($cacheKey, time(), now()->addSeconds(max(1, $seconds)));
+        Cache::put($cacheKey, time(), now()->addSeconds(max(30, $seconds)));
 
         return $this->pullAndSyncOrders($days, $mutationService);
     }
@@ -1422,6 +1442,14 @@ class ShopeeService
      */
     public function syncAllLiveIfStale(int $seconds = 15, ?StockMutationService $mutationService = null, bool $force = false): array
     {
+        if (! $force && Cache::has('openshopee_vps_maintenance_breaker')) {
+            return ['success' => false, 'offline_buffered' => true, 'error' => 'Server OpenShopee API sedang pemeliharaan; menampilkan data lokal terakhir.'];
+        }
+
+        if (! $force && Cache::has('shopee_daemon_active')) {
+            return ['success' => true, 'daemon' => true, 'message' => 'Data sudah disinkronkan real-time oleh background daemon.'];
+        }
+
         $productsResult = $this->syncLiveProductsIfStale($seconds, $mutationService, $force);
         $ordersResult = $this->syncLiveOrdersIfStale($seconds, 3, $mutationService, $force);
 

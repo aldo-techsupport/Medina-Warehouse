@@ -530,16 +530,13 @@
                                     <p>
                                         Lacak Kurir
                                         @php
-                                            $delayedSidebarCount = \Illuminate\Support\Facades\Cache::remember('delayed_sidebar_count_badge', 60, function () {
+                                            $delayedSidebarCount = \Illuminate\Support\Facades\Cache::remember('delayed_sidebar_count_badge', 180, function () {
                                                 return \App\Models\ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
                                                     ->where(function ($q) {
                                                         $q->whereNull('logistics_status')
                                                           ->orWhere('logistics_status', '!=', 'LOGISTICS_DELIVERED');
                                                     })
-                                                    ->where(function ($q) {
-                                                        $q->where('created_at', '<=', now()->subDays(5))
-                                                          ->orWhere('shipped_at', '<=', now()->subDays(5));
-                                                    })
+                                                    ->where('created_at', '<=', now()->subDays(5))
                                                     ->count();
                                             });
                                         @endphp
@@ -744,10 +741,12 @@
                             <select name="product_id" class="form-control" required>
                                 <option value="">-- Pilih Produk --</option>
                                 @php
-                                    $modalProducts = $allProducts ?? \App\Models\Product::where('status', 'active')->select(['id', 'sku', 'name', 'stock', 'unit'])->orderBy('name')->get();
+                                    $modalProducts = $allProducts ?? \Illuminate\Support\Facades\Cache::remember('active_products_modal_list_v2', 60, function () {
+                                        return \App\Models\Product::where('status', 'active')->select(['id', 'sku', 'name', 'stock', 'unit', 'selling_price'])->orderBy('name')->get()->toArray();
+                                    });
                                 @endphp
                                 @foreach($modalProducts as $p)
-                                    <option value="{{ $p->id }}">[{{ $p->sku }}] {{ $p->name }} (Stok: {{ $p->stock }} {{ $p->unit }})</option>
+                                    <option value="{{ data_get($p, 'id') }}">[{{ data_get($p, 'sku') }}] {{ data_get($p, 'name') }} (Stok: {{ data_get($p, 'stock') }} {{ data_get($p, 'unit') }})</option>
                                 @endforeach
                             </select>
                         </div>
@@ -813,8 +812,8 @@
                             <select name="product_id" class="form-control" required>
                                 <option value="">-- Pilih Produk --</option>
                                 @foreach($modalProducts as $p)
-                                    <option value="{{ $p->id }}" {{ $p->stock <= 0 ? 'disabled' : '' }}>
-                                        [{{ $p->sku }}] {{ $p->name }} — Stok: {{ $p->stock }} {{ $p->unit }} (Rp {{ number_format($p->selling_price, 0, ',', '.') }})
+                                    <option value="{{ data_get($p, 'id') }}" {{ data_get($p, 'stock', 0) <= 0 ? 'disabled' : '' }}>
+                                        [{{ data_get($p, 'sku') }}] {{ data_get($p, 'name') }} — Stok: {{ data_get($p, 'stock') }} {{ data_get($p, 'unit') }} (Rp {{ number_format((float) data_get($p, 'selling_price', 0), 0, ',', '.') }})
                                     </option>
                                 @endforeach
                             </select>
@@ -1150,8 +1149,8 @@
     $(document).ready(function() {
         fetchLiveNotifications(true);
         
-        // Smart real-time notification polling: every 10 seconds (immediate on focus/click)
-        setInterval(fetchLiveNotifications, 10000);
+        // Smart real-time notification polling: every 30 seconds (immediate on focus/click)
+        setInterval(fetchLiveNotifications, 30000);
 
         // Immediate fetch upon clicking notification dropdown
         $('#notificationNavDropdown').on('show.bs.dropdown', function () {
@@ -1182,7 +1181,7 @@
                 .catch(() => {});
             }
         }
-        setInterval(triggerBackgroundShopeeSync, 15000);
+        setInterval(triggerBackgroundShopeeSync, 60000);
         @endauth
     });
 </script>

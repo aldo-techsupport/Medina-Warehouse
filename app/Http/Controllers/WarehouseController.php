@@ -44,9 +44,14 @@ class WarehouseController extends Controller
 
         $statusTab = $request->input('status', 'all');
 
-        $countAll = Product::count();
-        $countActive = Product::where('status', 'active')->count();
-        $countInactive = Product::where('status', 'inactive')->count();
+        $productCounts = Product::selectRaw("
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_count,
+            SUM(CASE WHEN status = 'inactive' THEN 1 ELSE 0 END) as inactive_count
+        ")->first();
+        $countAll = (int) ($productCounts->total ?? 0);
+        $countActive = (int) ($productCounts->active_count ?? 0);
+        $countInactive = (int) ($productCounts->inactive_count ?? 0);
 
         $query = Product::query();
 

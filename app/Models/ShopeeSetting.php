@@ -4,10 +4,17 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class ShopeeSetting extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('shopee_setting_current_attrs'));
+        static::deleted(fn () => Cache::forget('shopee_setting_current_attrs'));
+    }
 
     protected $fillable = [
         'api_url',
@@ -38,24 +45,31 @@ class ShopeeSetting extends Model
 
     public static function current(): self
     {
-        $setting = static::first();
-        if ($setting) {
-            return $setting;
-        }
+        $attrs = Cache::remember('shopee_setting_current_attrs', 60, function () {
+            $setting = static::first();
+            if (! $setting) {
+                $setting = static::firstOrCreate(
+                    ['id' => 1],
+                    [
+                        'api_url' => null,
+                        'api_key' => null,
+                        'shop_id' => null,
+                        'shop_name' => null,
+                        'is_active' => true,
+                        'remote_connected' => false,
+                        'auto_sync_stock' => true,
+                        'environment' => 'sandbox',
+                    ]
+                );
+            }
 
-        return static::firstOrCreate(
-            ['id' => 1],
-            [
-                'api_url' => null,
-                'api_key' => null,
-                'shop_id' => null,
-                'shop_name' => null,
-                'is_active' => true,
-                'remote_connected' => false,
-                'auto_sync_stock' => true,
-                'environment' => 'sandbox',
-            ]
-        );
+            return $setting->getAttributes();
+        });
+
+        /** @var self $instance */
+        $instance = (new static)->newFromBuilder($attrs);
+
+        return $instance;
     }
 
     public function getApiUrl(): string

@@ -47,23 +47,36 @@ class ShopeeController extends Controller
         $connectedProducts = Product::whereNotNull('shopee_item_id')->orderBy('name')->get();
         $unconnectedProducts = Product::whereNull('shopee_item_id')->orderBy('name')->get();
 
-        // Shopee Revenue & Order Accounting:
+        // Shopee Revenue & Order Accounting (Single grouped covering-index query):
         // Exclude cancelled & returned orders so income matches actual Shopee Seller Centre
-        $validOrdersQuery = ShopeeOrder::whereNotIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED']);
+        $excludedStatuses = ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED'];
+        $statusStats = ShopeeOrder::selectRaw('order_status, COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as amt')
+            ->groupBy('order_status')
+            ->get()
+            ->keyBy('order_status');
 
-        $totalOrders = (clone $validOrdersQuery)->count();
-        $totalSales = (float) (clone $validOrdersQuery)->sum('total_amount');
+        $totalOrders = 0;
+        $totalSales = 0.0;
+        $cancelledCount = 0;
+        foreach ($statusStats as $status => $row) {
+            if (in_array($status, $excludedStatuses, true)) {
+                $cancelledCount += (int) $row->cnt;
+            } else {
+                $totalOrders += (int) $row->cnt;
+                $totalSales += (float) $row->amt;
+            }
+        }
 
-        $releasedSales = (float) ShopeeOrder::where('order_status', 'COMPLETED')->sum('total_amount');
-        $completedCount = ShopeeOrder::where('order_status', 'COMPLETED')->count();
+        $releasedSales = (float) ($statusStats->get('COMPLETED')?->amt ?? 0);
+        $completedCount = (int) ($statusStats->get('COMPLETED')?->cnt ?? 0);
 
-        $escrowSales = (float) ShopeeOrder::whereIn('order_status', ['READY_TO_SHIP', 'PROCESSED'])->sum('total_amount');
+        $escrowSales = (float) ($statusStats->get('READY_TO_SHIP')?->amt ?? 0)
+            + (float) ($statusStats->get('PROCESSED')?->amt ?? 0);
 
-        $readyToShipCount = ShopeeOrder::where('order_status', 'READY_TO_SHIP')->count();
-        $inShippingCount = ShopeeOrder::where('order_status', 'PROCESSED')->count();
-        $cancelledCount = ShopeeOrder::whereIn('order_status', ['CANCELLED', 'IN_CANCEL', 'TO_RETURN', 'RETURNED'])->count();
+        $readyToShipCount = (int) ($statusStats->get('READY_TO_SHIP')?->cnt ?? 0);
+        $inShippingCount = (int) ($statusStats->get('PROCESSED')?->cnt ?? 0);
 
-        $recentOrders = (clone $validOrdersQuery)->latest()->take(6)->get();
+        $recentOrders = ShopeeOrder::whereNotIn('order_status', $excludedStatuses)->latest()->take(6)->get();
 
         $authUrl = $setting->hasApiBridge() ? $this->shopeeService->getAuthPartnerUrl() : '';
         $apiDashboardUrl = $setting->getDashboardUrl();
@@ -135,7 +148,7 @@ class ShopeeController extends Controller
         $connectionCheck = null;
 
         if ($setting->hasApiBridge()) {
-            $connectionCheck = $this->shopeeService->syncGatewayStatus(true);
+            $connectionCheck = $this->shopeeService->syncGatewayStatus(request()->boolean('refresh'));
             $setting->refresh();
         }
 
@@ -450,7 +463,10 @@ class ShopeeController extends Controller
         $isValidBridge = $this->shopeeService->verifyBridgePush($rawContent, $signature, $headerApiKey);
 
         if (! $isValidBridge) {
-            Log::warning('OpenShopee Bridge Webhook Rejected: invalid API key or HMAC signature');
+            if (! Cache::has('shopee_webhook_reject_log_throttle')) {
+                Cache::put('shopee_webhook_reject_log_throttle', 1, 60);
+                Log::warning('OpenShopee Bridge Webhook Rejected: invalid API key or HMAC signature');
+            }
 
             return response()->json(['error' => 'Invalid signature'], 401);
         }
@@ -707,11 +723,11 @@ class ShopeeController extends Controller
         if (Cache::has($lockKey)) {
             return response()->json([
                 'status' => 'cooldown',
-                'message' => 'Sync dalam masa jeda aman (cooldown 12 detik)',
+                'message' => 'Sync dalam masa jeda aman (cooldown 45 detik)',
             ]);
         }
 
-        Cache::put($lockKey, time(), 12);
+        Cache::put($lockKey, time(), 45);
 
         try {
             $deltaResult = $this->shopeeService->syncDeltaFromGateway($this->mutationService);
@@ -720,7 +736,7 @@ class ShopeeController extends Controller
 
             $activeSweepLock = 'shopee_web_bg_active_sweep_lock';
             if ($this->shopeeService->getSetting()->isConnected() && ! Cache::has($activeSweepLock)) {
-                Cache::put($activeSweepLock, time(), 60);
+                Cache::put($activeSweepLock, time(), 120);
                 $activeResult = $this->shopeeService->syncActiveOrdersIncremental(20, $this->mutationService, 2);
 
                 $activePackages = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
@@ -729,7 +745,7 @@ class ShopeeController extends Controller
                         $q->whereNull('last_tracked_at')
                             ->orWhere('last_tracked_at', '<=', now()->subMinutes(20));
                     })
-                    ->take(5)
+                    ->take(2)
                     ->get();
 
                 foreach ($activePackages as $pkg) {
