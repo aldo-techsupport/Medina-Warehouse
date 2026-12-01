@@ -208,6 +208,82 @@ class ShopeeOrder extends Model
     }
 
     /**
+     * Check if this order has at least one completed packing record.
+     */
+    public function hasCompletedPacking(): bool
+    {
+        if ($this->relationLoaded('packingRecords')) {
+            return $this->packingRecords->contains(fn (PackingRecord $record) => $record->status === 'completed');
+        }
+
+        return $this->packingRecords()->where('status', 'completed')->exists();
+    }
+
+    /**
+     * Check if this order has finished processing (packed, shipped, or completed) and is not cancelled.
+     */
+    public function isProcessCompleted(): bool
+    {
+        if ($this->isCancelled()) {
+            return false;
+        }
+
+        return $this->hasCompletedPacking()
+            || in_array($this->order_status, ['PROCESSED', 'SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED'], true)
+            || $this->logistics_status === 'LOGISTICS_DELIVERED';
+    }
+
+    /**
+     * Resolve simplified process status: 'sudah_selesai', 'belum_proses', or 'dibatalkan'.
+     */
+    public function getProcessStatusAttribute(): string
+    {
+        if ($this->isCancelled()) {
+            return 'dibatalkan';
+        }
+
+        if ($this->isProcessCompleted()) {
+            return 'sudah_selesai';
+        }
+
+        return 'belum_proses';
+    }
+
+    /**
+     * UI metadata for simplified process status.
+     *
+     * @return array{code: string, label: string, detail: string, badge: string, icon: string}
+     */
+    public function getProcessStatusInfoAttribute(): array
+    {
+        return match ($this->process_status) {
+            'sudah_selesai' => [
+                'code' => 'sudah_selesai',
+                'label' => 'Sudah Selesai',
+                'detail' => $this->isDelivered()
+                    ? 'Terkirim / Selesai'
+                    : ($this->hasCompletedPacking() ? 'Sudah Dipacking' : 'Sudah Diproses'),
+                'badge' => 'success',
+                'icon' => 'fa-circle-check',
+            ],
+            'dibatalkan' => [
+                'code' => 'dibatalkan',
+                'label' => 'Dibatalkan',
+                'detail' => 'Pesanan Dibatalkan / Retur',
+                'badge' => 'danger',
+                'icon' => 'fa-ban',
+            ],
+            default => [
+                'code' => 'belum_proses',
+                'label' => 'Belum Proses',
+                'detail' => 'Menunggu Diproses / Packing',
+                'badge' => 'warning',
+                'icon' => 'fa-hourglass-half',
+            ],
+        };
+    }
+
+    /**
      * Calculate days since package was created or shipped.
      */
     public function getDaysInTransitAttribute(): int

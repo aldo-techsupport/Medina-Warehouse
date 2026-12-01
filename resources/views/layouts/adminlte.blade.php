@@ -502,7 +502,7 @@
                         @endif
                     @endif
 
-                    @if(auth()->user()->hasPermission('packing_station') || auth()->user()->hasPermission('packing_history') || auth()->user()->hasPermission('courier_tracking'))
+                    @if(auth()->user()->hasPermission('packing_station') || auth()->user()->hasPermission('packing_history') || auth()->user()->hasPermission('courier_tracking') || auth()->user()->hasPermission('product_receipts'))
                         <li class="nav-header text-uppercase font-weight-bold text-muted mt-2" style="font-size: 10px;">Packing & Pengiriman</li>
 
                         @if(auth()->user()->hasPermission('packing_station'))
@@ -519,6 +519,15 @@
                                 <a href="{{ route('packing.history') }}" class="nav-link {{ request()->routeIs('packing.history') ? 'active bg-danger' : '' }}">
                                     <i class="nav-icon fas fa-photo-film text-danger"></i>
                                     <p>Galeri Video Packing</p>
+                                </a>
+                            </li>
+                        @endif
+
+                        @if(auth()->user()->hasPermission('product_receipts'))
+                            <li class="nav-item">
+                                <a href="{{ route('product-receipts.index') }}" class="nav-link {{ request()->routeIs('product-receipts.*') ? 'active bg-primary' : '' }}">
+                                    <i class="nav-icon fas fa-tags {{ request()->routeIs('product-receipts.*') ? 'text-white' : 'text-warning' }}"></i>
+                                    <p>Filter Resi Produk</p>
                                 </a>
                             </li>
                         @endif

@@ -69,6 +69,12 @@ class Role extends Model
                 'icon' => 'fas fa-truck-fast',
                 'route' => 'courier.index',
             ],
+            'product_receipts' => [
+                'name' => 'Filter Resi Produk',
+                'description' => 'Filter daftar resi per produk beserta status sudah selesai atau belum proses',
+                'icon' => 'fas fa-tags',
+                'route' => 'product-receipts.index',
+            ],
         ],
         'Integrasi Shopee' => [
             'shopee_dashboard' => [

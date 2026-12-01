@@ -1,0 +1,279 @@
+<?php
+
+use App\Models\PackingRecord;
+use App\Models\Role;
+use App\Models\ShopeeOrder;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+
+beforeEach(function () {
+    $this->adminUser = User::where('email', 'admin@medina.com')->first();
+});
+
+test('guests are redirected to login and unauthorized roles receive 403', function () {
+    $this->get(route('product-receipts.index'))
+        ->assertRedirect(route('login'));
+
+    $restrictedRole = Role::create([
+        'name' => 'No Receipt Access',
+        'slug' => 'no_receipt_access',
+        'permissions' => ['dashboard'],
+    ]);
+
+    $restrictedUser = User::create([
+        'name' => 'Restricted User',
+        'username' => 'restricted_user',
+        'email' => 'restricted@medina.com',
+        'password' => Hash::make('password'),
+        'role_id' => $restrictedRole->id,
+        'status' => 'active',
+    ]);
+
+    $this->actingAs($restrictedUser)
+        ->get(route('product-receipts.index'))
+        ->assertStatus(403);
+});
+
+test('authorized users see the product receipt filter menu and grouped product receipts', function () {
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-PROD-A-001',
+        'tracking_number' => 'SPX-PROD-A-001',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 150000,
+        'buyer_username' => 'buyer_a',
+        'items_data' => [
+            [
+                'item_id' => 1001,
+                'item_sku' => 'SKU-PROD-A',
+                'item_name' => 'Produk A Gamis Premium',
+                'model_name' => 'Hitam Size M',
+                'model_quantity_purchased' => 2,
+            ],
+        ],
+    ]);
+
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-PROD-B-001',
+        'tracking_number' => 'JNT-PROD-B-001',
+        'shipping_carrier' => 'J&T Express',
+        'order_status' => 'PROCESSED',
+        'total_amount' => 95000,
+        'buyer_username' => 'buyer_b',
+        'items_data' => [
+            [
+                'item_id' => 1002,
+                'item_sku' => 'SKU-PROD-B',
+                'item_name' => 'Produk B Hijab Voal',
+                'model_name' => 'Navy',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
+    $response = $this->actingAs($this->adminUser)->get(route('product-receipts.index'));
+
+    $response->assertStatus(200)
+        ->assertSee('Filter Resi Produk')
+        ->assertSee('Produk A Gamis Premium')
+        ->assertSee('SPX-PROD-A-001')
+        ->assertSee('Produk B Hijab Voal')
+        ->assertSee('JNT-PROD-B-001');
+});
+
+test('it filters receipts by selected product and inner process status (belum proses vs sudah selesai)', function () {
+    // Produk A - Belum Proses
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-A-BELUM',
+        'tracking_number' => 'RESI-A-BELUM-01',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_belum',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
+    // Produk A - Sudah Selesai (via completed PackingRecord even if order_status still READY_TO_SHIP)
+    $packedOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-A-PACKED',
+        'tracking_number' => 'RESI-A-SELESAI-01',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_packed',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+    PackingRecord::create([
+        'order_sn' => $packedOrder->order_sn,
+        'tracking_number' => $packedOrder->tracking_number,
+        'shopee_order_id' => $packedOrder->id,
+        'status' => 'completed',
+        'packer_name' => 'Siti Packer',
+        'video_path' => 'packing_videos/sample.mp4',
+        'video_duration' => 30,
+    ]);
+
+    // Produk A - Sudah Selesai (via COMPLETED status)
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-A-COMPLETED',
+        'tracking_number' => 'RESI-A-SELESAI-02',
+        'shipping_carrier' => 'J&T Express',
+        'order_status' => 'COMPLETED',
+        'logistics_status' => 'LOGISTICS_DELIVERED',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_selesai',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 2,
+            ],
+        ],
+    ]);
+
+    // Produk A - Dibatalkan (even if it had a prior completed packing record, must stay dibatalkan)
+    $cancelledOrder = ShopeeOrder::create([
+        'order_sn' => 'ORD-A-CANCEL',
+        'tracking_number' => 'RESI-A-BATAL-01',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'CANCELLED',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_batal',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+    PackingRecord::create([
+        'order_sn' => $cancelledOrder->order_sn,
+        'tracking_number' => $cancelledOrder->tracking_number,
+        'shopee_order_id' => $cancelledOrder->id,
+        'status' => 'completed',
+        'packer_name' => 'Siti Packer',
+    ]);
+
+    // Produk B - Belum Proses (should NOT appear when filtering Produk A)
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-B-BELUM',
+        'tracking_number' => 'RESI-B-BELUM-99',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 80000,
+        'buyer_username' => 'pembeli_produk_b',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-B-TEST',
+                'item_name' => 'Produk B Celana',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
+    // 1. Filter Produk A + Belum Proses
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-a-test',
+            'status' => 'belum_proses',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-SELESAI-01')
+        ->assertDontSee('RESI-A-SELESAI-02')
+        ->assertDontSee('RESI-A-BATAL-01')
+        ->assertDontSee('RESI-B-BELUM-99');
+
+    // 2. Filter Produk A + Sudah Selesai
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-a-test',
+            'status' => 'sudah_selesai',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-A-SELESAI-01')
+        ->assertSee('RESI-A-SELESAI-02')
+        ->assertDontSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-BATAL-01')
+        ->assertDontSee('RESI-B-BELUM-99');
+
+    // 3. Filter Produk A + Dibatalkan
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-a-test',
+            'status' => 'dibatalkan',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-A-BATAL-01')
+        ->assertDontSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-SELESAI-01')
+        ->assertDontSee('RESI-B-BELUM-99');
+});
+
+test('it handles multi-product orders, variant deduplication, search, and carrier filters', function () {
+    // Single order containing 2 variants of Produk A + 1 variant of Produk B
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-MULTI-001',
+        'tracking_number' => 'RESI-MULTI-001',
+        'shipping_carrier' => 'SiCepat Ekspres',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 300000,
+        'buyer_username' => 'buyer_multi',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-MULTI-A',
+                'item_name' => 'Produk Multi A',
+                'model_name' => 'Merah M',
+                'model_quantity_purchased' => 1,
+            ],
+            [
+                'item_sku' => 'SKU-MULTI-A',
+                'item_name' => 'Produk Multi A',
+                'model_name' => 'Biru L',
+                'model_quantity_purchased' => 2,
+            ],
+            [
+                'item_sku' => 'SKU-MULTI-B',
+                'item_name' => 'Produk Multi B',
+                'model_name' => 'All Size',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
+    // Filtering Produk Multi A shows merged qty x3 Pcs and indicator for +1 produk lain
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-multi-a',
+            'carrier' => 'SiCepat Ekspres',
+            'search' => 'RESI-MULTI-001',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-MULTI-001')
+        ->assertSee('x3 Pcs')
+        ->assertSee('Merah M')
+        ->assertSee('Biru L (x2)')
+        ->assertSee('+1 produk lain di resi ini');
+
+    // Invalid status parameter gracefully falls back to all
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-multi-b',
+            'status' => 'invalid_status_value',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-MULTI-001');
+});

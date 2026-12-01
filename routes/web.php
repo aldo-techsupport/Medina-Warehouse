@@ -6,6 +6,7 @@ use App\Http\Controllers\CourierTrackingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MobileIntegrationController;
 use App\Http\Controllers\PackingController;
+use App\Http\Controllers\ProductReceiptController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\ShopeeController;
 use App\Http\Controllers\UserController;
@@ -84,6 +85,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/sync/{order}', [CourierTrackingController::class, 'syncTracking'])->name('sync');
         Route::post('/sync-all', [CourierTrackingController::class, 'syncAllTracking'])->name('sync.all');
         Route::post('/demo-seed', [CourierTrackingController::class, 'generateDemoPackages'])->name('demo.seed');
+    });
+
+    // Filter Resi per Produk (Belum Proses & Sudah Selesai)
+    Route::prefix('product-receipts')->name('product-receipts.')->middleware('menu:product_receipts')->group(function () {
+        Route::get('/', [ProductReceiptController::class, 'index'])->name('index');
     });
 
     // Shopee Open API & Channel Integration

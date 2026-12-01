@@ -1,0 +1,381 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ShopeeOrder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class ProductReceiptController extends Controller
+{
+    /**
+     * Display product-grouped receipts with process status filtering (Sudah Selesai / Belum Proses).
+     */
+    public function index(Request $request): View
+    {
+        $allowedStatuses = ['all', 'belum_proses', 'sudah_selesai', 'dibatalkan'];
+        $statusFilter = (string) $request->input('status', 'all');
+        if (! in_array($statusFilter, $allowedStatuses, true)) {
+            $statusFilter = 'all';
+        }
+
+        $selectedProductKey = trim((string) $request->input('product', ''));
+        $carrierFilter = trim((string) $request->input('carrier', ''));
+        $searchQuery = trim((string) $request->input('search', ''));
+        $searchLower = Str::lower($searchQuery);
+
+        $orders = ShopeeOrder::query()
+            ->select([
+                'id',
+                'order_sn',
+                'tracking_number',
+                'shipping_carrier',
+                'order_status',
+                'logistics_status',
+                'total_amount',
+                'buyer_username',
+                'items_data',
+                'created_at',
+                'shipped_at',
+                'delivered_at',
+            ])
+            ->with(['packingRecords:id,shopee_order_id,status,packer_name,video_path,video_duration,created_at'])
+            ->latest()
+            ->get();
+
+        // Unique carriers for filter dropdown
+        $carriersList = $orders
+            ->pluck('shipping_carrier')
+            ->filter(fn ($carrier) => is_string($carrier) && trim($carrier) !== '')
+            ->map(fn (string $carrier) => trim($carrier))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        // Global KPI counts (unique orders)
+        $totalOrdersCount = $orders->count();
+        $belumProsesCount = 0;
+        $sudahSelesaiCount = 0;
+        $dibatalkanCount = 0;
+
+        /** @var array<string, array<string, mixed>> $productCatalog */
+        $productCatalog = [];
+
+        foreach ($orders as $order) {
+            $processStatus = $order->process_status;
+            $processInfo = $order->process_status_info;
+            $latestPacking = $order->latest_packing_record;
+            $hasVideo = $latestPacking !== null && $latestPacking->hasVideo();
+
+            if ($processStatus === 'belum_proses') {
+                $belumProsesCount++;
+            } elseif ($processStatus === 'sudah_selesai') {
+                $sudahSelesaiCount++;
+            } else {
+                $dibatalkanCount++;
+            }
+
+            $groupedOrderItems = $this->extractOrderProducts($order);
+            $distinctProductCountInOrder = count($groupedOrderItems);
+
+            foreach ($groupedOrderItems as $productKey => $itemSummary) {
+                if (! isset($productCatalog[$productKey])) {
+                    $productCatalog[$productKey] = [
+                        'key' => $productKey,
+                        'name' => $itemSummary['name'],
+                        'sku' => $itemSummary['sku'],
+                        'image_url' => $itemSummary['image_url'],
+                        'total_orders' => 0,
+                        'total_qty' => 0,
+                        'belum_proses_count' => 0,
+                        'sudah_selesai_count' => 0,
+                        'dibatalkan_count' => 0,
+                        'belum_proses_qty' => 0,
+                        'sudah_selesai_qty' => 0,
+                        'dibatalkan_qty' => 0,
+                        'receipts' => [],
+                    ];
+                } elseif (empty($productCatalog[$productKey]['image_url']) && ! empty($itemSummary['image_url'])) {
+                    $productCatalog[$productKey]['image_url'] = $itemSummary['image_url'];
+                }
+
+                $productCatalog[$productKey]['total_orders']++;
+                $productCatalog[$productKey]['total_qty'] += $itemSummary['qty'];
+
+                if ($processStatus === 'belum_proses') {
+                    $productCatalog[$productKey]['belum_proses_count']++;
+                    $productCatalog[$productKey]['belum_proses_qty'] += $itemSummary['qty'];
+                } elseif ($processStatus === 'sudah_selesai') {
+                    $productCatalog[$productKey]['sudah_selesai_count']++;
+                    $productCatalog[$productKey]['sudah_selesai_qty'] += $itemSummary['qty'];
+                } else {
+                    $productCatalog[$productKey]['dibatalkan_count']++;
+                    $productCatalog[$productKey]['dibatalkan_qty'] += $itemSummary['qty'];
+                }
+
+                $productCatalog[$productKey]['receipts'][] = [
+                    'order' => $order,
+                    'qty' => $itemSummary['qty'],
+                    'variants' => $itemSummary['variants'],
+                    'other_items_count' => max(0, $distinctProductCountInOrder - 1),
+                    'process_status' => $processStatus,
+                    'process_info' => $processInfo,
+                    'has_video' => $hasVideo,
+                    'latest_packing' => $latestPacking,
+                ];
+            }
+        }
+
+        // Sort products: unprocessed first, then most receipts, then alphabetically
+        uasort($productCatalog, function (array $a, array $b): int {
+            if ($b['belum_proses_count'] !== $a['belum_proses_count']) {
+                return $b['belum_proses_count'] <=> $a['belum_proses_count'];
+            }
+
+            if ($b['total_orders'] !== $a['total_orders']) {
+                return $b['total_orders'] <=> $a['total_orders'];
+            }
+
+            return strcasecmp($a['name'], $b['name']);
+        });
+
+        $totalProductsCount = count($productCatalog);
+
+        $selectedProduct = null;
+        if ($selectedProductKey !== '' && isset($productCatalog[$selectedProductKey])) {
+            $selectedProduct = $productCatalog[$selectedProductKey];
+        } else {
+            $selectedProductKey = '';
+        }
+
+        // Scope groups to either selected product or all products
+        $scopedGroups = $selectedProductKey !== ''
+            ? [$selectedProductKey => $productCatalog[$selectedProductKey]]
+            : $productCatalog;
+
+        // Calculate contextual status counts (after product, carrier, and search filters; before status filter)
+        $statusCounts = [
+            'all' => 0,
+            'belum_proses' => 0,
+            'sudah_selesai' => 0,
+            'dibatalkan' => 0,
+        ];
+        $countedOrderIdsByStatus = [
+            'all' => [],
+            'belum_proses' => [],
+            'sudah_selesai' => [],
+            'dibatalkan' => [],
+        ];
+
+        $displayedGroups = [];
+        $displayedReceiptsTotal = 0;
+        $displayedQtyTotal = 0;
+        $visibleTrackingNumbers = [];
+
+        foreach ($scopedGroups as $key => $group) {
+            $matchedBeforeStatus = [];
+
+            foreach ($group['receipts'] as $receipt) {
+                /** @var ShopeeOrder $order */
+                $order = $receipt['order'];
+
+                if ($carrierFilter !== '' && trim((string) $order->shipping_carrier) !== $carrierFilter) {
+                    continue;
+                }
+
+                if ($searchLower !== '' && ! $this->matchesSearch($group, $receipt, $searchLower)) {
+                    continue;
+                }
+
+                $matchedBeforeStatus[] = $receipt;
+
+                $orderId = $order->id;
+                $receiptStatus = $receipt['process_status'];
+                $countedOrderIdsByStatus['all'][$orderId] = true;
+                $countedOrderIdsByStatus[$receiptStatus][$orderId] = true;
+            }
+
+            $filteredReceipts = array_values(array_filter(
+                $matchedBeforeStatus,
+                fn (array $receipt): bool => $statusFilter === 'all' || $receipt['process_status'] === $statusFilter
+            ));
+
+            if (empty($filteredReceipts) && $selectedProductKey === '') {
+                continue;
+            }
+
+            $groupBelumCount = 0;
+            $groupSelesaiCount = 0;
+            $groupBatalCount = 0;
+            $groupFilteredQty = 0;
+            $groupTrackingNumbers = [];
+
+            foreach ($filteredReceipts as $receipt) {
+                $groupFilteredQty += $receipt['qty'];
+                if ($receipt['process_status'] === 'belum_proses') {
+                    $groupBelumCount++;
+                } elseif ($receipt['process_status'] === 'sudah_selesai') {
+                    $groupSelesaiCount++;
+                } else {
+                    $groupBatalCount++;
+                }
+
+                $resi = trim((string) ($receipt['order']->tracking_number ?? ''));
+                if ($resi !== '') {
+                    $groupTrackingNumbers[$resi] = true;
+                    $visibleTrackingNumbers[$resi] = true;
+                }
+            }
+
+            $displayedGroups[$key] = array_merge($group, [
+                'filtered_receipts' => $filteredReceipts,
+                'filtered_count' => count($filteredReceipts),
+                'filtered_qty' => $groupFilteredQty,
+                'filtered_belum_count' => $groupBelumCount,
+                'filtered_selesai_count' => $groupSelesaiCount,
+                'filtered_batal_count' => $groupBatalCount,
+                'filtered_tracking_numbers' => array_keys($groupTrackingNumbers),
+            ]);
+
+            $displayedReceiptsTotal += count($filteredReceipts);
+            $displayedQtyTotal += $groupFilteredQty;
+        }
+
+        $statusCounts['all'] = count($countedOrderIdsByStatus['all']);
+        $statusCounts['belum_proses'] = count($countedOrderIdsByStatus['belum_proses']);
+        $statusCounts['sudah_selesai'] = count($countedOrderIdsByStatus['sudah_selesai']);
+        $statusCounts['dibatalkan'] = count($countedOrderIdsByStatus['dibatalkan']);
+
+        $visibleTrackingNumbers = array_keys($visibleTrackingNumbers);
+
+        return view('product-receipts.index', compact(
+            'productCatalog',
+            'displayedGroups',
+            'selectedProduct',
+            'selectedProductKey',
+            'statusFilter',
+            'carrierFilter',
+            'searchQuery',
+            'carriersList',
+            'totalProductsCount',
+            'totalOrdersCount',
+            'belumProsesCount',
+            'sudahSelesaiCount',
+            'dibatalkanCount',
+            'statusCounts',
+            'displayedReceiptsTotal',
+            'displayedQtyTotal',
+            'visibleTrackingNumbers'
+        ));
+    }
+
+    /**
+     * Extract and normalize products within a single order, deduplicating variants of the same product.
+     *
+     * @return array<string, array{name: string, sku: string, image_url: ?string, qty: int, variants: array<int, string>}>
+     */
+    private function extractOrderProducts(ShopeeOrder $order): array
+    {
+        $items = is_array($order->items_data) ? $order->items_data : [];
+
+        if (empty($items)) {
+            return [
+                'unmapped' => [
+                    'name' => 'Produk Belum Terdata',
+                    'sku' => '-',
+                    'image_url' => null,
+                    'qty' => 1,
+                    'variants' => [],
+                ],
+            ];
+        }
+
+        $grouped = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $rawSku = trim((string) ($item['item_sku'] ?? $item['model_sku'] ?? $item['sku'] ?? ''));
+            $rawName = trim((string) ($item['item_name'] ?? $item['name'] ?? ''));
+            $itemId = $item['item_id'] ?? null;
+            $modelName = trim((string) ($item['model_name'] ?? $item['variation'] ?? ''));
+            $qty = max(1, (int) ($item['model_quantity_purchased'] ?? $item['qty'] ?? $item['quantity'] ?? 1));
+            $imageUrl = ! empty($item['image_url'])
+                ? (string) $item['image_url']
+                : (! empty($item['image']) ? (string) $item['image'] : null);
+
+            $displayName = $rawName !== '' ? $rawName : ($rawSku !== '' ? $rawSku : 'Produk Tanpa Nama');
+
+            if ($rawSku !== '') {
+                $productKey = 'sku:'.Str::lower($rawSku);
+            } elseif (! empty($itemId)) {
+                $productKey = 'item:'.$itemId;
+            } elseif ($rawName !== '') {
+                $productKey = 'name:'.md5(Str::lower($rawName));
+            } else {
+                $productKey = 'unmapped';
+            }
+
+            if (! isset($grouped[$productKey])) {
+                $grouped[$productKey] = [
+                    'name' => $displayName,
+                    'sku' => $rawSku !== '' ? $rawSku : '-',
+                    'image_url' => $imageUrl,
+                    'qty' => 0,
+                    'variants' => [],
+                ];
+            }
+
+            $grouped[$productKey]['qty'] += $qty;
+
+            if ($modelName !== '') {
+                $variantLabel = $qty > 1 ? "{$modelName} (x{$qty})" : $modelName;
+                if (! in_array($variantLabel, $grouped[$productKey]['variants'], true)) {
+                    $grouped[$productKey]['variants'][] = $variantLabel;
+                }
+            }
+        }
+
+        if (empty($grouped)) {
+            return [
+                'unmapped' => [
+                    'name' => 'Produk Belum Terdata',
+                    'sku' => '-',
+                    'image_url' => null,
+                    'qty' => 1,
+                    'variants' => [],
+                ],
+            ];
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * Check whether a product receipt entry matches a lowercase search query.
+     *
+     * @param  array<string, mixed>  $group
+     * @param  array<string, mixed>  $receipt
+     */
+    private function matchesSearch(array $group, array $receipt, string $searchLower): bool
+    {
+        /** @var ShopeeOrder $order */
+        $order = $receipt['order'];
+
+        $haystack = implode(' ', array_filter([
+            $group['name'] ?? '',
+            $group['sku'] ?? '',
+            implode(' ', $receipt['variants'] ?? []),
+            $order->tracking_number ?? '',
+            $order->order_sn ?? '',
+            $order->buyer_username ?? '',
+            $order->shipping_carrier ?? '',
+        ]));
+
+        return str_contains(Str::lower($haystack), $searchLower);
+    }
+}
