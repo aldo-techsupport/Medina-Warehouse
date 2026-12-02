@@ -225,7 +225,7 @@ class StockMutationService
                             'qty' => -$qty,
                             'stock_before' => $stockBefore,
                             'stock_after' => $stockAfter,
-                            'notes' => "Pesanan Shopee #{$orderSn} (".($item['item_name'] ?? $product->name)." x{$qty})",
+                            'notes' => Str::limit("Pesanan Shopee #{$orderSn} (".($item['item_name'] ?? $product->name)." x{$qty})", 250),
                             'actor' => 'Shopee Webhook / Sync',
                         ]);
                     }
@@ -296,7 +296,7 @@ class StockMutationService
             }
 
             return $order;
-        });
+        }, 5);
     }
 
     /**

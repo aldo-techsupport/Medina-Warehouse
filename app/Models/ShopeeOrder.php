@@ -275,12 +275,16 @@ class ShopeeOrder extends Model
 
     /**
      * Resolve primary receipt process status:
-     * 'dibatalkan', 'sudah_selesai' (shipped/completed), 'sudah_dipacking', 'perlu_dikirim' (PROCESSED unpacked), or 'belum_proses' (READY_TO_SHIP/UNPAID).
+     * 'dibatalkan', 'unpaid', 'sudah_selesai' (shipped/completed), 'sudah_dipacking', 'perlu_dikirim' (PROCESSED unpacked), or 'belum_proses' (READY_TO_SHIP unpacked).
      */
     public function getProcessStatusAttribute(): string
     {
         if ($this->isCancelled()) {
             return 'dibatalkan';
+        }
+
+        if ($this->order_status === 'UNPAID') {
+            return 'unpaid';
         }
 
         if ($this->isShippedOrCompleted()) {
@@ -309,7 +313,7 @@ class ShopeeOrder extends Model
             'belum_proses' => ! $this->isCancelled()
                 && ! $this->isShippedOrCompleted()
                 && ! $this->hasCompletedPacking()
-                && $this->order_status !== 'PROCESSED',
+                && $this->order_status === 'READY_TO_SHIP',
             'sudah_dipacking' => ! $this->isCancelled() && $this->hasCompletedPacking(),
             'sudah_selesai' => $this->isShippedOrCompleted(),
             'dibatalkan' => $this->isCancelled(),
@@ -345,6 +349,13 @@ class ShopeeOrder extends Model
                 'detail' => 'Sudah Atur Kirim (Belum Dipacking)',
                 'badge' => 'info',
                 'icon' => 'fa-boxes-packing',
+            ],
+            'unpaid' => [
+                'code' => 'unpaid',
+                'label' => 'Belum Bayar',
+                'detail' => 'Menunggu Pembayaran Pembeli',
+                'badge' => 'secondary',
+                'icon' => 'fa-wallet',
             ],
             'dibatalkan' => [
                 'code' => 'dibatalkan',

@@ -81,6 +81,12 @@ class ShopeeSyncCommand extends Command
             $this->line("[OK] Pesanan Aktif ({$activeDays}h): {$activeResult['message']}");
         }
 
+        // 5b. Rekonsiliasi pesanan lama lokal yang statusnya masih READY_TO_SHIP/PROCESSED padahal di Shopee sudah selesai/kirim/batal
+        $reconcileResult = $shopeeService->reconcileStaleLocalActiveOrders(null, $mutationService, 1500);
+        if (! empty($reconcileResult['success']) && ($reconcileResult['reconciled_count'] ?? 0) > 0) {
+            $this->line("[OK] Rekonsiliasi Status Lama: {$reconcileResult['reconciled_count']} pesanan diperbarui (sisa stale: {$reconcileResult['remaining_stale']}).");
+        }
+
         // 6. Sinkronkan Status Lacak Kurir & Milestone Pengiriman untuk paket yang aktif
         $this->info('Menyelaraskan status pelacakan kurir (Shopee Logistics API)...');
         $activePackages = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])

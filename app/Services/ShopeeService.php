@@ -964,7 +964,7 @@ class ShopeeService
         $defaultShopId = $this->setting->shop_id;
         $syncedOrders = [];
 
-        foreach (array_chunk($orders, 100) as $orderChunk) {
+        foreach (array_chunk($orders, 25) as $orderChunk) {
             $chunkSynced = DB::transaction(function () use ($orderChunk, $mutationService, $defaultShopId): array {
                 $results = [];
 
@@ -999,7 +999,7 @@ class ShopeeService
                 }
 
                 return $results;
-            });
+            }, 5);
 
             foreach ($chunkSynced as $syncedOrder) {
                 $syncedOrders[] = $syncedOrder;
@@ -1246,6 +1246,126 @@ class ShopeeService
         } catch (Throwable $e) {
             return ['success' => false, 'error' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Fetch live active order_sn snapshot from OpenShopee API and reconcile local stale READY_TO_SHIP / PROCESSED orders
+     * whose real status on Shopee has moved to SHIPPED, TO_CONFIRM_RECEIVE, COMPLETED, or CANCELLED.
+     *
+     * @param  array<int, string>|null  $activeOrderSnsOverride
+     * @return array<string, mixed>
+     */
+    public function reconcileStaleLocalActiveOrders(?array $activeOrderSnsOverride = null, ?StockMutationService $mutationService = null, int $maxStaleToCheck = 1500): array
+    {
+        if (! $this->setting->isConnected()) {
+            return ['success' => false, 'error' => 'OpenShopee API belum terhubung ke toko Shopee'];
+        }
+
+        $activeSns = $activeOrderSnsOverride;
+
+        if ($activeSns === null) {
+            try {
+                $response = $this->client(25)->get('/api/v1/orders/active-snapshot');
+                $data = $response->json() ?? [];
+                if (! $response->successful() || empty($data['success']) || ! is_array($data['active_order_sns'] ?? null)) {
+                    return [
+                        'success' => false,
+                        'error' => $data['error'] ?? 'Snapshot pesanan aktif belum tersedia di OpenShopee API.',
+                    ];
+                }
+
+                $activeSns = array_values(array_filter(array_map('strval', $data['active_order_sns'])));
+            } catch (Throwable $e) {
+                return ['success' => false, 'error' => $e->getMessage()];
+            }
+        }
+
+        if (empty($activeSns)) {
+            return [
+                'success' => true,
+                'stale_found' => 0,
+                'reconciled_count' => 0,
+                'remaining_stale' => 0,
+            ];
+        }
+
+        $activeLookup = array_flip($activeSns);
+        $staleSns = [];
+
+        ShopeeOrder::query()
+            ->whereIn('order_status', ['READY_TO_SHIP', 'PROCESSED'])
+            ->select(['id', 'order_sn'])
+            ->chunkById(1000, function ($rows) use (&$staleSns, $activeLookup): void {
+                foreach ($rows as $row) {
+                    if (! isset($activeLookup[$row->order_sn])) {
+                        $staleSns[] = $row->order_sn;
+                    }
+                }
+            });
+
+        $totalStaleFound = count($staleSns);
+        if ($totalStaleFound === 0) {
+            return [
+                'success' => true,
+                'stale_found' => 0,
+                'reconciled_count' => 0,
+                'remaining_stale' => 0,
+            ];
+        }
+
+        $targetSns = array_slice($staleSns, 0, max(50, $maxStaleToCheck));
+        $reconciledPayloads = [];
+
+        foreach (array_chunk($targetSns, 50) as $snChunk) {
+            $detailRes = $this->getOrderDetail($snChunk);
+            if (empty($detailRes['success']) || empty($detailRes['data']['order_list'])) {
+                continue;
+            }
+
+            foreach ($detailRes['data']['order_list'] as $det) {
+                if (empty($det['order_sn'])) {
+                    continue;
+                }
+
+                $items = [];
+                foreach ($det['item_list'] ?? [] as $rawItem) {
+                    $items[] = [
+                        'item_id' => $rawItem['item_id'] ?? null,
+                        'item_sku' => $rawItem['item_sku'] ?? null,
+                        'item_name' => $rawItem['item_name'] ?? 'Shopee Item',
+                        'model_id' => $rawItem['model_id'] ?? null,
+                        'model_name' => $rawItem['model_name'] ?? null,
+                        'model_quantity_purchased' => $rawItem['model_quantity_purchased'] ?? 1,
+                        'model_discounted_price' => $rawItem['model_discounted_price'] ?? 0,
+                        'image_url' => $rawItem['image_info']['image_url'] ?? null,
+                    ];
+                }
+
+                $reconciledPayloads[] = [
+                    'order_sn' => (string) $det['order_sn'],
+                    'shop_id' => $this->setting->shop_id,
+                    'order_status' => $det['order_status'] ?? 'COMPLETED',
+                    'total_amount' => $det['total_amount'] ?? 0,
+                    'buyer_username' => $det['buyer_username'] ?? 'Shopee Customer',
+                    'tracking_number' => $det['tracking_number'] ?? ($det['package_list'][0]['tracking_number'] ?? null),
+                    'shipping_carrier' => $det['shipping_carrier'] ?? ($det['package_list'][0]['shipping_carrier'] ?? null),
+                    'logistics_status' => $det['package_list'][0]['logistics_status'] ?? null,
+                    'recipient_address' => $det['recipient_address'] ?? null,
+                    'items' => $items,
+                ];
+            }
+        }
+
+        $updated = ! empty($reconciledPayloads)
+            ? $this->applySyncedOrders($reconciledPayloads, $mutationService)
+            : [];
+
+        return [
+            'success' => true,
+            'stale_found' => $totalStaleFound,
+            'reconciled_count' => count($updated),
+            'remaining_stale' => max(0, $totalStaleFound - count($targetSns)),
+        ];
     }
 
     /**

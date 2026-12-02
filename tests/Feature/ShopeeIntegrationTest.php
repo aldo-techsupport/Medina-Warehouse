@@ -1557,3 +1557,77 @@ test('applySyncedOrders preserves existing items_data on status-only updates and
         && ($req['batch'] ?? null) === 200
     );
 });
+
+test('reconcileStaleLocalActiveOrders updates stale READY_TO_SHIP and PROCESSED orders to their real Shopee statuses', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_reconcile_stale_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    // Active order that is STILL live on Shopee
+    ShopeeOrder::create([
+        'order_sn' => 'STILL_ACTIVE_01',
+        'order_status' => 'PROCESSED',
+        'buyer_username' => 'buyer_active',
+        'total_amount' => 100000,
+    ]);
+
+    // Stale order stuck as PROCESSED locally, actually SHIPPED on Shopee
+    ShopeeOrder::create([
+        'order_sn' => 'STALE_PROCESSED_01',
+        'order_status' => 'PROCESSED',
+        'buyer_username' => 'buyer_shipped',
+        'total_amount' => 120000,
+    ]);
+
+    // Stale order stuck as READY_TO_SHIP locally, actually CANCELLED on Shopee
+    ShopeeOrder::create([
+        'order_sn' => 'STALE_RTS_01',
+        'order_status' => 'READY_TO_SHIP',
+        'buyer_username' => 'buyer_cancelled',
+        'total_amount' => 90000,
+    ]);
+
+    Http::fake([
+        'http://openshopee.test/api/v1/orders/active-snapshot*' => Http::response([
+            'success' => true,
+            'active_order_sns' => ['STILL_ACTIVE_01'],
+        ], 200),
+        'http://openshopee.test/api/v1/orders/detail*' => Http::response([
+            'success' => true,
+            'data' => [
+                'order_list' => [
+                    [
+                        'order_sn' => 'STALE_PROCESSED_01',
+                        'order_status' => 'SHIPPED',
+                        'buyer_username' => 'buyer_shipped',
+                        'total_amount' => 120000,
+                        'package_list' => [['logistics_status' => 'LOGISTICS_PICKUP_DONE', 'tracking_number' => 'SPX_SHIP_01']],
+                        'item_list' => [],
+                    ],
+                    [
+                        'order_sn' => 'STALE_RTS_01',
+                        'order_status' => 'CANCELLED',
+                        'buyer_username' => 'buyer_cancelled',
+                        'total_amount' => 90000,
+                        'item_list' => [],
+                    ],
+                ],
+            ],
+        ], 200),
+    ]);
+
+    $service = new ShopeeService($setting);
+    $res = $service->reconcileStaleLocalActiveOrders();
+
+    expect($res['success'])->toBeTrue();
+    expect($res['stale_found'])->toBe(2);
+    expect($res['reconciled_count'])->toBe(2);
+    expect(ShopeeOrder::where('order_sn', 'STILL_ACTIVE_01')->first()?->order_status)->toBe('PROCESSED');
+    expect(ShopeeOrder::where('order_sn', 'STALE_PROCESSED_01')->first()?->order_status)->toBe('SHIPPED');
+    expect(ShopeeOrder::where('order_sn', 'STALE_RTS_01')->first()?->order_status)->toBe('CANCELLED');
+});

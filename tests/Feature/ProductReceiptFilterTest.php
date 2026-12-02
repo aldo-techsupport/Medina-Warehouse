@@ -105,6 +105,23 @@ test('it filters receipts by selected product and all process statuses (perlu di
         ],
     ]);
 
+    // Produk A - UNPAID (must NOT leak into belum_proses or perlu_dikirim)
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-A-UNPAID',
+        'tracking_number' => 'RESI-A-UNPAID-01',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'UNPAID',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_unpaid',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
     // Produk A - Perlu Dikirim (PROCESSED di Shopee, belum dipacking)
     ShopeeOrder::create([
         'order_sn' => 'ORD-A-PROCESSED',
@@ -229,6 +246,7 @@ test('it filters receipts by selected product and all process statuses (perlu di
         ]))
         ->assertStatus(200)
         ->assertSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-UNPAID-01')
         ->assertDontSee('RESI-A-PROCESSED-01')
         ->assertDontSee('RESI-A-PACKED-01')
         ->assertDontSee('RESI-A-SELESAI-02')

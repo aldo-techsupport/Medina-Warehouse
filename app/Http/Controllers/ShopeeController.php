@@ -496,6 +496,23 @@ class ShopeeController extends Controller
             return response()->json(['code' => 0, 'message' => 'orders synced', 'count' => count($synced)]);
         }
 
+        if ($event === 'orders.active_reconcile' && is_array($payload['active_order_sns'] ?? null)) {
+            $reconcileRes = $this->shopeeService->reconcileStaleLocalActiveOrders(
+                $payload['active_order_sns'],
+                $this->mutationService,
+                250
+            );
+            $setting->update(['last_synced_at' => now()]);
+
+            return response()->json([
+                'code' => 0,
+                'message' => 'active orders reconciled',
+                'stale_found' => $reconcileRes['stale_found'] ?? 0,
+                'reconciled' => $reconcileRes['reconciled_count'] ?? 0,
+                'remaining_stale' => $reconcileRes['remaining_stale'] ?? 0,
+            ]);
+        }
+
         if ($event === 'products.synced' && is_array($payload['products'] ?? null)) {
             $reconciled = (bool) ($payload['reconciled'] ?? $payload['reconcile'] ?? false);
             $synced = $this->shopeeService->applySyncedProducts($payload['products'], $reconciled);

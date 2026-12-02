@@ -98,6 +98,11 @@ class ShopeeSyncActiveCommand extends Command
                             $this->error("[{$now}] [FAIL] Sync error: {$err}");
                             Log::warning("Shopee Background Sync warning: {$err}");
                         }
+
+                        $reconcileRes = $shopeeService->reconcileStaleLocalActiveOrders(null, $mutationService, 300);
+                        if (! empty($reconcileRes['success']) && ($reconcileRes['reconciled_count'] ?? 0) > 0) {
+                            $this->line("[{$now}] [RECONCILE] {$reconcileRes['reconciled_count']} pesanan lama diperbarui (sisa stale: {$reconcileRes['remaining_stale']}).");
+                        }
                     }
                 }
             } catch (\Throwable $e) {
