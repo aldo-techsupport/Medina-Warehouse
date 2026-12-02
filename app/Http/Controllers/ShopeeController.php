@@ -500,7 +500,7 @@ class ShopeeController extends Controller
             $reconcileRes = $this->shopeeService->reconcileStaleLocalActiveOrders(
                 $payload['active_order_sns'],
                 $this->mutationService,
-                250
+                100
             );
             $setting->update(['last_synced_at' => now()]);
 

@@ -18,7 +18,8 @@ class ShopeeSyncCommand extends Command
      */
     protected $signature = 'shopee:sync
                             {--orders-days=15 : Rentang hari untuk mengambil pesanan terbaru (1-15 hari)}
-                            {--active-days=45 : Rentang hari sapuan pesanan aktif READY_TO_SHIP & PROCESSED (1-60 hari)}';
+                            {--active-days=45 : Rentang hari sapuan pesanan aktif READY_TO_SHIP & PROCESSED (1-60 hari)}
+                            {--reconcile-limit=5000 : Batas maksimal pesanan lama yang direkonsiliasi per proses}';
 
     /**
      * The console command description.
@@ -82,9 +83,15 @@ class ShopeeSyncCommand extends Command
         }
 
         // 5b. Rekonsiliasi pesanan lama lokal yang statusnya masih READY_TO_SHIP/PROCESSED padahal di Shopee sudah selesai/kirim/batal
-        $reconcileResult = $shopeeService->reconcileStaleLocalActiveOrders(null, $mutationService, 1500);
-        if (! empty($reconcileResult['success']) && ($reconcileResult['reconciled_count'] ?? 0) > 0) {
-            $this->line("[OK] Rekonsiliasi Status Lama: {$reconcileResult['reconciled_count']} pesanan diperbarui (sisa stale: {$reconcileResult['remaining_stale']}).");
+        $reconcileLimit = max(100, (int) $this->option('reconcile-limit'));
+        $reconcileResult = $shopeeService->reconcileStaleLocalActiveOrders(null, $mutationService, $reconcileLimit);
+        if (! empty($reconcileResult['success'])) {
+            $staleFound = (int) ($reconcileResult['stale_found'] ?? 0);
+            $reconciledCount = (int) ($reconcileResult['reconciled_count'] ?? 0);
+            $remainingStale = (int) ($reconcileResult['remaining_stale'] ?? 0);
+            $this->line("[OK] Rekonsiliasi Status Lama: ditemukan {$staleFound}, diperbarui {$reconciledCount}, sisa {$remainingStale}.");
+        } else {
+            $this->warn('[WARN] Rekonsiliasi Status Lama dilewati: '.($reconcileResult['error'] ?? 'Unknown error'));
         }
 
         // 6. Sinkronkan Status Lacak Kurir & Milestone Pengiriman untuk paket yang aktif

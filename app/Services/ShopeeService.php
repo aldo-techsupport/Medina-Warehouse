@@ -1314,7 +1314,7 @@ class ShopeeService
         }
 
         $targetSns = array_slice($staleSns, 0, max(50, $maxStaleToCheck));
-        $reconciledPayloads = [];
+        $reconciledCount = 0;
 
         foreach (array_chunk($targetSns, 50) as $snChunk) {
             $detailRes = $this->getOrderDetail($snChunk);
@@ -1322,6 +1322,7 @@ class ShopeeService
                 continue;
             }
 
+            $chunkPayloads = [];
             foreach ($detailRes['data']['order_list'] as $det) {
                 if (empty($det['order_sn'])) {
                     continue;
@@ -1341,7 +1342,7 @@ class ShopeeService
                     ];
                 }
 
-                $reconciledPayloads[] = [
+                $chunkPayloads[] = [
                     'order_sn' => (string) $det['order_sn'],
                     'shop_id' => $this->setting->shop_id,
                     'order_status' => $det['order_status'] ?? 'COMPLETED',
@@ -1354,16 +1355,17 @@ class ShopeeService
                     'items' => $items,
                 ];
             }
-        }
 
-        $updated = ! empty($reconciledPayloads)
-            ? $this->applySyncedOrders($reconciledPayloads, $mutationService)
-            : [];
+            if (! empty($chunkPayloads)) {
+                $updated = $this->applySyncedOrders($chunkPayloads, $mutationService);
+                $reconciledCount += count($updated);
+            }
+        }
 
         return [
             'success' => true,
             'stale_found' => $totalStaleFound,
-            'reconciled_count' => count($updated),
+            'reconciled_count' => $reconciledCount,
             'remaining_stale' => max(0, $totalStaleFound - count($targetSns)),
         ];
     }
