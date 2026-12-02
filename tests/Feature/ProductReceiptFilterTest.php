@@ -76,14 +76,19 @@ test('authorized users see the product receipt filter menu and grouped product r
 
     $response->assertStatus(200)
         ->assertSee('Filter Resi Produk')
+        ->assertSee('Perlu Dikirim')
+        ->assertSee('Belum Diproses')
+        ->assertSee('Sudah Dipacking')
+        ->assertSee('Sudah Dikirim / Selesai')
+        ->assertSee('Dibatalkan')
         ->assertSee('Produk A Gamis Premium')
         ->assertSee('SPX-PROD-A-001')
         ->assertSee('Produk B Hijab Voal')
         ->assertSee('JNT-PROD-B-001');
 });
 
-test('it filters receipts by selected product and inner process status (belum proses vs sudah selesai)', function () {
-    // Produk A - Belum Proses
+test('it filters receipts by selected product and all process statuses (perlu dikirim, belum diproses, sudah dipacking, sudah dikirim/selesai, dibatalkan)', function () {
+    // Produk A - Belum Diproses (READY_TO_SHIP, belum dipacking)
     ShopeeOrder::create([
         'order_sn' => 'ORD-A-BELUM',
         'tracking_number' => 'RESI-A-BELUM-01',
@@ -100,12 +105,29 @@ test('it filters receipts by selected product and inner process status (belum pr
         ],
     ]);
 
-    // Produk A - Sudah Selesai (via completed PackingRecord even if order_status still READY_TO_SHIP)
+    // Produk A - Perlu Dikirim (PROCESSED di Shopee, belum dipacking)
+    ShopeeOrder::create([
+        'order_sn' => 'ORD-A-PROCESSED',
+        'tracking_number' => 'RESI-A-PROCESSED-01',
+        'shipping_carrier' => 'SPX Express',
+        'order_status' => 'PROCESSED',
+        'total_amount' => 120000,
+        'buyer_username' => 'pembeli_processed',
+        'items_data' => [
+            [
+                'item_sku' => 'SKU-A-TEST',
+                'item_name' => 'Produk A Kemeja',
+                'model_quantity_purchased' => 1,
+            ],
+        ],
+    ]);
+
+    // Produk A - Sudah Dipacking (completed PackingRecord, belum dikirim kurir -> tetap masuk perlu_dikirim & sudah_dipacking)
     $packedOrder = ShopeeOrder::create([
         'order_sn' => 'ORD-A-PACKED',
-        'tracking_number' => 'RESI-A-SELESAI-01',
+        'tracking_number' => 'RESI-A-PACKED-01',
         'shipping_carrier' => 'SPX Express',
-        'order_status' => 'READY_TO_SHIP',
+        'order_status' => 'PROCESSED',
         'total_amount' => 120000,
         'buyer_username' => 'pembeli_packed',
         'items_data' => [
@@ -126,7 +148,7 @@ test('it filters receipts by selected product and inner process status (belum pr
         'video_duration' => 30,
     ]);
 
-    // Produk A - Sudah Selesai (via COMPLETED status)
+    // Produk A - Sudah Dikirim / Selesai (via COMPLETED status)
     ShopeeOrder::create([
         'order_sn' => 'ORD-A-COMPLETED',
         'tracking_number' => 'RESI-A-SELESAI-02',
@@ -168,7 +190,7 @@ test('it filters receipts by selected product and inner process status (belum pr
         'packer_name' => 'Siti Packer',
     ]);
 
-    // Produk B - Belum Proses (should NOT appear when filtering Produk A)
+    // Produk B - Belum Diproses (should NOT appear when filtering Produk A)
     ShopeeOrder::create([
         'order_sn' => 'ORD-B-BELUM',
         'tracking_number' => 'RESI-B-BELUM-99',
@@ -185,7 +207,21 @@ test('it filters receipts by selected product and inner process status (belum pr
         ],
     ]);
 
-    // 1. Filter Produk A + Belum Proses
+    // 1. Filter Produk A + Perlu Dikirim (READY_TO_SHIP + PROCESSED not yet shipped/cancelled)
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-a-test',
+            'status' => 'perlu_dikirim',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-A-BELUM-01')
+        ->assertSee('RESI-A-PROCESSED-01')
+        ->assertSee('RESI-A-PACKED-01')
+        ->assertDontSee('RESI-A-SELESAI-02')
+        ->assertDontSee('RESI-A-BATAL-01')
+        ->assertDontSee('RESI-B-BELUM-99');
+
+    // 2. Filter Produk A + Belum Diproses (Option A: READY_TO_SHIP unpacked only)
     $this->actingAs($this->adminUser)
         ->get(route('product-receipts.index', [
             'product' => 'sku:sku-a-test',
@@ -193,25 +229,41 @@ test('it filters receipts by selected product and inner process status (belum pr
         ]))
         ->assertStatus(200)
         ->assertSee('RESI-A-BELUM-01')
-        ->assertDontSee('RESI-A-SELESAI-01')
+        ->assertDontSee('RESI-A-PROCESSED-01')
+        ->assertDontSee('RESI-A-PACKED-01')
         ->assertDontSee('RESI-A-SELESAI-02')
         ->assertDontSee('RESI-A-BATAL-01')
         ->assertDontSee('RESI-B-BELUM-99');
 
-    // 2. Filter Produk A + Sudah Selesai
+    // 3. Filter Produk A + Sudah Dipacking (completed PackingRecord, non-cancelled)
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', [
+            'product' => 'sku:sku-a-test',
+            'status' => 'sudah_dipacking',
+        ]))
+        ->assertStatus(200)
+        ->assertSee('RESI-A-PACKED-01')
+        ->assertDontSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-PROCESSED-01')
+        ->assertDontSee('RESI-A-SELESAI-02')
+        ->assertDontSee('RESI-A-BATAL-01')
+        ->assertDontSee('RESI-B-BELUM-99');
+
+    // 4. Filter Produk A + Sudah Dikirim / Selesai (SHIPPED / TO_CONFIRM_RECEIVE / COMPLETED)
     $this->actingAs($this->adminUser)
         ->get(route('product-receipts.index', [
             'product' => 'sku:sku-a-test',
             'status' => 'sudah_selesai',
         ]))
         ->assertStatus(200)
-        ->assertSee('RESI-A-SELESAI-01')
         ->assertSee('RESI-A-SELESAI-02')
         ->assertDontSee('RESI-A-BELUM-01')
+        ->assertDontSee('RESI-A-PROCESSED-01')
+        ->assertDontSee('RESI-A-PACKED-01')
         ->assertDontSee('RESI-A-BATAL-01')
         ->assertDontSee('RESI-B-BELUM-99');
 
-    // 3. Filter Produk A + Dibatalkan
+    // 5. Filter Produk A + Dibatalkan
     $this->actingAs($this->adminUser)
         ->get(route('product-receipts.index', [
             'product' => 'sku:sku-a-test',
@@ -220,7 +272,9 @@ test('it filters receipts by selected product and inner process status (belum pr
         ->assertStatus(200)
         ->assertSee('RESI-A-BATAL-01')
         ->assertDontSee('RESI-A-BELUM-01')
-        ->assertDontSee('RESI-A-SELESAI-01')
+        ->assertDontSee('RESI-A-PROCESSED-01')
+        ->assertDontSee('RESI-A-PACKED-01')
+        ->assertDontSee('RESI-A-SELESAI-02')
         ->assertDontSee('RESI-B-BELUM-99');
 });
 
@@ -310,7 +364,7 @@ test('it filters product receipts by date range combined with product and proces
         'order_sn' => 'ORD-DATE-MID-DONE',
         'tracking_number' => 'RESI-DATE-MID-DONE',
         'shipping_carrier' => 'SPX Express',
-        'order_status' => 'PROCESSED',
+        'order_status' => 'SHIPPED',
         'total_amount' => 100000,
         'buyer_username' => 'buyer_mid_done',
         'items_data' => [

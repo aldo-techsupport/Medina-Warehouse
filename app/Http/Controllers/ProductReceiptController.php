@@ -16,7 +16,7 @@ class ProductReceiptController extends Controller
      */
     public function index(Request $request): View
     {
-        $allowedStatuses = ['all', 'belum_proses', 'sudah_selesai', 'dibatalkan'];
+        $allowedStatuses = ['all', 'perlu_dikirim', 'belum_proses', 'sudah_dipacking', 'sudah_selesai', 'dibatalkan'];
         $statusFilter = (string) $request->input('status', 'all');
         if (! in_array($statusFilter, $allowedStatuses, true)) {
             $statusFilter = 'all';
@@ -77,7 +77,9 @@ class ProductReceiptController extends Controller
 
         // Global KPI counts (unique orders)
         $totalOrdersCount = $orders->count();
+        $perluDikirimCount = 0;
         $belumProsesCount = 0;
+        $sudahDipackingCount = 0;
         $sudahSelesaiCount = 0;
         $dibatalkanCount = 0;
 
@@ -90,11 +92,25 @@ class ProductReceiptController extends Controller
             $latestPacking = $order->latest_packing_record;
             $hasVideo = $latestPacking !== null && $latestPacking->hasVideo();
 
-            if ($processStatus === 'belum_proses') {
+            $isPerluDikirim = $order->matchesReceiptStatusFilter('perlu_dikirim');
+            $isBelumProses = $order->matchesReceiptStatusFilter('belum_proses');
+            $isSudahDipacking = $order->matchesReceiptStatusFilter('sudah_dipacking');
+            $isSudahSelesai = $order->matchesReceiptStatusFilter('sudah_selesai');
+            $isDibatalkan = $order->matchesReceiptStatusFilter('dibatalkan');
+
+            if ($isPerluDikirim) {
+                $perluDikirimCount++;
+            }
+            if ($isBelumProses) {
                 $belumProsesCount++;
-            } elseif ($processStatus === 'sudah_selesai') {
+            }
+            if ($isSudahDipacking) {
+                $sudahDipackingCount++;
+            }
+            if ($isSudahSelesai) {
                 $sudahSelesaiCount++;
-            } else {
+            }
+            if ($isDibatalkan) {
                 $dibatalkanCount++;
             }
 
@@ -110,10 +126,14 @@ class ProductReceiptController extends Controller
                         'image_url' => $itemSummary['image_url'],
                         'total_orders' => 0,
                         'total_qty' => 0,
+                        'perlu_dikirim_count' => 0,
                         'belum_proses_count' => 0,
+                        'sudah_dipacking_count' => 0,
                         'sudah_selesai_count' => 0,
                         'dibatalkan_count' => 0,
+                        'perlu_dikirim_qty' => 0,
                         'belum_proses_qty' => 0,
+                        'sudah_dipacking_qty' => 0,
                         'sudah_selesai_qty' => 0,
                         'dibatalkan_qty' => 0,
                         'receipts' => [],
@@ -125,13 +145,23 @@ class ProductReceiptController extends Controller
                 $productCatalog[$productKey]['total_orders']++;
                 $productCatalog[$productKey]['total_qty'] += $itemSummary['qty'];
 
-                if ($processStatus === 'belum_proses') {
+                if ($isPerluDikirim) {
+                    $productCatalog[$productKey]['perlu_dikirim_count']++;
+                    $productCatalog[$productKey]['perlu_dikirim_qty'] += $itemSummary['qty'];
+                }
+                if ($isBelumProses) {
                     $productCatalog[$productKey]['belum_proses_count']++;
                     $productCatalog[$productKey]['belum_proses_qty'] += $itemSummary['qty'];
-                } elseif ($processStatus === 'sudah_selesai') {
+                }
+                if ($isSudahDipacking) {
+                    $productCatalog[$productKey]['sudah_dipacking_count']++;
+                    $productCatalog[$productKey]['sudah_dipacking_qty'] += $itemSummary['qty'];
+                }
+                if ($isSudahSelesai) {
                     $productCatalog[$productKey]['sudah_selesai_count']++;
                     $productCatalog[$productKey]['sudah_selesai_qty'] += $itemSummary['qty'];
-                } else {
+                }
+                if ($isDibatalkan) {
                     $productCatalog[$productKey]['dibatalkan_count']++;
                     $productCatalog[$productKey]['dibatalkan_qty'] += $itemSummary['qty'];
                 }
@@ -143,14 +173,23 @@ class ProductReceiptController extends Controller
                     'other_items_count' => max(0, $distinctProductCountInOrder - 1),
                     'process_status' => $processStatus,
                     'process_info' => $processInfo,
+                    'is_perlu_dikirim' => $isPerluDikirim,
+                    'is_belum_proses' => $isBelumProses,
+                    'is_sudah_dipacking' => $isSudahDipacking,
+                    'is_sudah_selesai' => $isSudahSelesai,
+                    'is_dibatalkan' => $isDibatalkan,
                     'has_video' => $hasVideo,
                     'latest_packing' => $latestPacking,
                 ];
             }
         }
 
-        // Sort products: unprocessed first, then most receipts, then alphabetically
+        // Sort products: needing shipment first, then unprocessed, then most receipts, then alphabetically
         uasort($productCatalog, function (array $a, array $b): int {
+            if ($b['perlu_dikirim_count'] !== $a['perlu_dikirim_count']) {
+                return $b['perlu_dikirim_count'] <=> $a['perlu_dikirim_count'];
+            }
+
             if ($b['belum_proses_count'] !== $a['belum_proses_count']) {
                 return $b['belum_proses_count'] <=> $a['belum_proses_count'];
             }
@@ -179,13 +218,17 @@ class ProductReceiptController extends Controller
         // Calculate contextual status counts (after product, carrier, and search filters; before status filter)
         $statusCounts = [
             'all' => 0,
+            'perlu_dikirim' => 0,
             'belum_proses' => 0,
+            'sudah_dipacking' => 0,
             'sudah_selesai' => 0,
             'dibatalkan' => 0,
         ];
         $countedOrderIdsByStatus = [
             'all' => [],
+            'perlu_dikirim' => [],
             'belum_proses' => [],
+            'sudah_dipacking' => [],
             'sudah_selesai' => [],
             'dibatalkan' => [],
         ];
@@ -217,21 +260,43 @@ class ProductReceiptController extends Controller
                 $matchedBeforeStatus[] = $receipt;
 
                 $orderId = $order->id;
-                $receiptStatus = $receipt['process_status'];
                 $countedOrderIdsByStatus['all'][$orderId] = true;
-                $countedOrderIdsByStatus[$receiptStatus][$orderId] = true;
+                if ($receipt['is_perlu_dikirim']) {
+                    $countedOrderIdsByStatus['perlu_dikirim'][$orderId] = true;
+                }
+                if ($receipt['is_belum_proses']) {
+                    $countedOrderIdsByStatus['belum_proses'][$orderId] = true;
+                }
+                if ($receipt['is_sudah_dipacking']) {
+                    $countedOrderIdsByStatus['sudah_dipacking'][$orderId] = true;
+                }
+                if ($receipt['is_sudah_selesai']) {
+                    $countedOrderIdsByStatus['sudah_selesai'][$orderId] = true;
+                }
+                if ($receipt['is_dibatalkan']) {
+                    $countedOrderIdsByStatus['dibatalkan'][$orderId] = true;
+                }
             }
 
             $filteredReceipts = array_values(array_filter(
                 $matchedBeforeStatus,
-                fn (array $receipt): bool => $statusFilter === 'all' || $receipt['process_status'] === $statusFilter
+                fn (array $receipt): bool => match ($statusFilter) {
+                    'perlu_dikirim' => $receipt['is_perlu_dikirim'],
+                    'belum_proses' => $receipt['is_belum_proses'],
+                    'sudah_dipacking' => $receipt['is_sudah_dipacking'],
+                    'sudah_selesai' => $receipt['is_sudah_selesai'],
+                    'dibatalkan' => $receipt['is_dibatalkan'],
+                    default => true,
+                }
             ));
 
             if (empty($filteredReceipts) && $selectedProductKey === '') {
                 continue;
             }
 
+            $groupPerluDikirimCount = 0;
             $groupBelumCount = 0;
+            $groupPackingCount = 0;
             $groupSelesaiCount = 0;
             $groupBatalCount = 0;
             $groupFilteredQty = 0;
@@ -239,11 +304,19 @@ class ProductReceiptController extends Controller
 
             foreach ($filteredReceipts as $receipt) {
                 $groupFilteredQty += $receipt['qty'];
-                if ($receipt['process_status'] === 'belum_proses') {
+                if ($receipt['is_perlu_dikirim']) {
+                    $groupPerluDikirimCount++;
+                }
+                if ($receipt['is_belum_proses']) {
                     $groupBelumCount++;
-                } elseif ($receipt['process_status'] === 'sudah_selesai') {
+                }
+                if ($receipt['is_sudah_dipacking']) {
+                    $groupPackingCount++;
+                }
+                if ($receipt['is_sudah_selesai']) {
                     $groupSelesaiCount++;
-                } else {
+                }
+                if ($receipt['is_dibatalkan']) {
                     $groupBatalCount++;
                 }
 
@@ -282,7 +355,9 @@ class ProductReceiptController extends Controller
                 'has_more_preview' => $hasMorePreview,
                 'filtered_count' => $filteredCount,
                 'filtered_qty' => $groupFilteredQty,
+                'filtered_perlu_dikirim_count' => $groupPerluDikirimCount,
                 'filtered_belum_count' => $groupBelumCount,
+                'filtered_packing_count' => $groupPackingCount,
                 'filtered_selesai_count' => $groupSelesaiCount,
                 'filtered_batal_count' => $groupBatalCount,
                 'filtered_tracking_numbers' => array_keys($groupTrackingNumbers),
@@ -293,7 +368,9 @@ class ProductReceiptController extends Controller
         }
 
         $statusCounts['all'] = count($countedOrderIdsByStatus['all']);
+        $statusCounts['perlu_dikirim'] = count($countedOrderIdsByStatus['perlu_dikirim']);
         $statusCounts['belum_proses'] = count($countedOrderIdsByStatus['belum_proses']);
+        $statusCounts['sudah_dipacking'] = count($countedOrderIdsByStatus['sudah_dipacking']);
         $statusCounts['sudah_selesai'] = count($countedOrderIdsByStatus['sudah_selesai']);
         $statusCounts['dibatalkan'] = count($countedOrderIdsByStatus['dibatalkan']);
 
@@ -313,7 +390,9 @@ class ProductReceiptController extends Controller
             'carriersList',
             'totalProductsCount',
             'totalOrdersCount',
+            'perluDikirimCount',
             'belumProsesCount',
+            'sudahDipackingCount',
             'sudahSelesaiCount',
             'dibatalkanCount',
             'statusCounts',

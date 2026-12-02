@@ -237,6 +237,31 @@ class ShopeeOrder extends Model
     }
 
     /**
+     * Check if this order has been handed over to courier or completed delivery (and not cancelled).
+     */
+    public function isShippedOrCompleted(): bool
+    {
+        if ($this->isCancelled()) {
+            return false;
+        }
+
+        return in_array($this->order_status, ['SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED'], true)
+            || in_array($this->logistics_status, ['LOGISTICS_PICKUP_DONE', 'LOGISTICS_DELIVERY_IN_PROCESS', 'LOGISTICS_DELIVERED'], true);
+    }
+
+    /**
+     * Check if this order is awaiting shipment (Shopee "Perlu Dikirim": READY_TO_SHIP or PROCESSED, not yet shipped/cancelled).
+     */
+    public function isToShip(): bool
+    {
+        if ($this->isCancelled() || $this->isShippedOrCompleted()) {
+            return false;
+        }
+
+        return in_array($this->order_status, ['READY_TO_SHIP', 'PROCESSED'], true);
+    }
+
+    /**
      * Check if this order has finished processing (packed, shipped, or completed) and is not cancelled.
      */
     public function isProcessCompleted(): bool
@@ -245,13 +270,12 @@ class ShopeeOrder extends Model
             return false;
         }
 
-        return $this->hasCompletedPacking()
-            || in_array($this->order_status, ['PROCESSED', 'SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED'], true)
-            || $this->logistics_status === 'LOGISTICS_DELIVERED';
+        return $this->hasCompletedPacking() || $this->isShippedOrCompleted();
     }
 
     /**
-     * Resolve simplified process status: 'sudah_selesai', 'belum_proses', or 'dibatalkan'.
+     * Resolve primary receipt process status:
+     * 'dibatalkan', 'sudah_selesai' (shipped/completed), 'sudah_dipacking', 'perlu_dikirim' (PROCESSED unpacked), or 'belum_proses' (READY_TO_SHIP/UNPAID).
      */
     public function getProcessStatusAttribute(): string
     {
@@ -259,15 +283,42 @@ class ShopeeOrder extends Model
             return 'dibatalkan';
         }
 
-        if ($this->isProcessCompleted()) {
+        if ($this->isShippedOrCompleted()) {
             return 'sudah_selesai';
+        }
+
+        if ($this->hasCompletedPacking()) {
+            return 'sudah_dipacking';
+        }
+
+        if ($this->order_status === 'PROCESSED') {
+            return 'perlu_dikirim';
         }
 
         return 'belum_proses';
     }
 
     /**
-     * UI metadata for simplified process status.
+     * Check whether this order matches a Filter Resi Produk status filter.
+     */
+    public function matchesReceiptStatusFilter(string $filter): bool
+    {
+        return match ($filter) {
+            'all' => true,
+            'perlu_dikirim' => $this->isToShip(),
+            'belum_proses' => ! $this->isCancelled()
+                && ! $this->isShippedOrCompleted()
+                && ! $this->hasCompletedPacking()
+                && $this->order_status !== 'PROCESSED',
+            'sudah_dipacking' => ! $this->isCancelled() && $this->hasCompletedPacking(),
+            'sudah_selesai' => $this->isShippedOrCompleted(),
+            'dibatalkan' => $this->isCancelled(),
+            default => true,
+        };
+    }
+
+    /**
+     * UI metadata for receipt process status badge.
      *
      * @return array{code: string, label: string, detail: string, badge: string, icon: string}
      */
@@ -276,12 +327,24 @@ class ShopeeOrder extends Model
         return match ($this->process_status) {
             'sudah_selesai' => [
                 'code' => 'sudah_selesai',
-                'label' => 'Sudah Selesai',
-                'detail' => $this->isDelivered()
-                    ? 'Terkirim / Selesai'
-                    : ($this->hasCompletedPacking() ? 'Sudah Dipacking' : 'Sudah Diproses'),
+                'label' => 'Sudah Dikirim / Selesai',
+                'detail' => $this->isDelivered() ? 'Terkirim / Selesai' : 'Sudah Diserahkan ke Kurir',
                 'badge' => 'success',
                 'icon' => 'fa-circle-check',
+            ],
+            'sudah_dipacking' => [
+                'code' => 'sudah_dipacking',
+                'label' => 'Sudah Dipacking',
+                'detail' => 'Sudah Dipacking (Siap Pickup Kurir)',
+                'badge' => 'teal',
+                'icon' => 'fa-box-check',
+            ],
+            'perlu_dikirim' => [
+                'code' => 'perlu_dikirim',
+                'label' => 'Perlu Dikirim',
+                'detail' => 'Sudah Atur Kirim (Belum Dipacking)',
+                'badge' => 'info',
+                'icon' => 'fa-boxes-packing',
             ],
             'dibatalkan' => [
                 'code' => 'dibatalkan',
@@ -292,8 +355,8 @@ class ShopeeOrder extends Model
             ],
             default => [
                 'code' => 'belum_proses',
-                'label' => 'Belum Proses',
-                'detail' => 'Menunggu Diproses / Packing',
+                'label' => 'Belum Diproses',
+                'detail' => 'Belum Atur Kirim / Menunggu Diproses',
                 'badge' => 'warning',
                 'icon' => 'fa-hourglass-half',
             ],

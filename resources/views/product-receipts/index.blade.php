@@ -66,6 +66,19 @@
         color: #ffffff !important;
         box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
     }
+    .pr-status-pill.pill-toship {
+        border-color: #fdba74;
+        color: #c2410c;
+    }
+    .pr-status-pill.pill-toship:hover {
+        background: #fff7ed;
+    }
+    .pr-status-pill.pill-toship.active {
+        background: #ea580c;
+        border-color: #ea580c;
+        color: #ffffff !important;
+        box-shadow: 0 2px 6px rgba(234, 88, 12, 0.3);
+    }
     .pr-status-pill.pill-pending {
         border-color: #fcd34d;
         color: #b45309;
@@ -78,6 +91,19 @@
         border-color: #d97706;
         color: #ffffff !important;
         box-shadow: 0 2px 6px rgba(217, 119, 6, 0.3);
+    }
+    .pr-status-pill.pill-packed {
+        border-color: #5eead4;
+        color: #0f766e;
+    }
+    .pr-status-pill.pill-packed:hover {
+        background: #f0fdfa;
+    }
+    .pr-status-pill.pill-packed.active {
+        background: #0d9488;
+        border-color: #0d9488;
+        color: #ffffff !important;
+        box-shadow: 0 2px 6px rgba(13, 148, 136, 0.3);
     }
     .pr-status-pill.pill-done {
         border-color: #6ee7b7;
@@ -104,6 +130,10 @@
         border-color: #e11d48;
         color: #ffffff !important;
         box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3);
+    }
+    .badge-teal {
+        background-color: #0d9488;
+        color: #ffffff;
     }
     .pr-pill-count {
         background: rgba(15, 23, 42, 0.08);
@@ -392,7 +422,7 @@
 
 <!-- KPI Summary Cards -->
 <div class="row mb-2 mb-md-3">
-    <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
+    <div class="col-xl-3 col-lg-3 col-md-4 col-6 mb-2">
         <a href="{{ route('product-receipts.index', $dateParams) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-2 p-sm-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #eff6ff; color: #2563eb;">
@@ -407,7 +437,7 @@
         </a>
     </div>
 
-    <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
+    <div class="col-xl-3 col-lg-3 col-md-4 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_merge($dateParams, ['status' => 'all'])) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-2 p-sm-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #f1f5f9; color: #334155;">
@@ -422,31 +452,76 @@
         </a>
     </div>
 
-    <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
+    <div class="col-xl-3 col-lg-3 col-md-4 col-6 mb-2">
+        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'perlu_dikirim']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100" style="background: {{ $perluDikirimCount > 0 ? '#fff7ed' : '#ffffff' }}; border-color: {{ $perluDikirimCount > 0 ? '#fdba74' : '#e2e8f0' }} !important;">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #ffedd5; color: #ea580c;">
+                    <i class="fas fa-boxes-packing"></i>
+                </div>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #c2410c;">Perlu Dikirim</span>
+                    <h3 class="font-weight-bold mb-0" style="color: #9a3412;">{{ number_format($perluDikirimCount) }}</h3>
+                    <small class="text-xs d-none d-sm-inline" style="color: #c2410c;">Siap kirim &amp; perlu diproses</small>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-xl-3 col-lg-3 col-md-4 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'belum_proses']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100" style="background: {{ $belumProsesCount > 0 ? '#fffbeb' : '#ffffff' }}; border-color: {{ $belumProsesCount > 0 ? '#fcd34d' : '#e2e8f0' }} !important;">
             <div class="card-body p-2 p-sm-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #fef3c7; color: #d97706;">
                     <i class="fas fa-hourglass-half"></i>
                 </div>
                 <div style="min-width: 0;">
-                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #b45309;">Belum Proses</span>
+                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #b45309;">Belum Diproses</span>
                     <h3 class="font-weight-bold mb-0" style="color: #92400e;">{{ number_format($belumProsesCount) }}</h3>
-                    <small class="text-xs d-none d-sm-inline" style="color: #b45309;">Menunggu packing / proses</small>
+                    <small class="text-xs d-none d-sm-inline" style="color: #b45309;">Belum atur kirim di Shopee</small>
                 </div>
             </div>
         </a>
     </div>
 
-    <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
+    <div class="col-xl-4 col-lg-4 col-md-4 col-6 mb-2">
+        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'sudah_dipacking']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #f0fdfa; color: #0d9488;">
+                    <i class="fas fa-box-open"></i>
+                </div>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #0f766e;">Sudah Dipacking</span>
+                    <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($sudahDipackingCount) }}</h3>
+                    <small class="text-muted text-xs d-none d-sm-inline">Selesai dipacking di gudang</small>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-xl-4 col-lg-4 col-md-6 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'sudah_selesai']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
             <div class="card-body p-2 p-sm-3 d-flex align-items-center">
                 <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #ecfdf5; color: #059669;">
-                    <i class="fas fa-circle-check"></i>
+                    <i class="fas fa-truck-fast"></i>
                 </div>
                 <div style="min-width: 0;">
-                    <span class="text-xs font-weight-bold text-uppercase text-success d-block text-truncate">Sudah Selesai</span>
+                    <span class="text-xs font-weight-bold text-uppercase text-success d-block text-truncate">Sudah Dikirim / Selesai</span>
                     <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($sudahSelesaiCount) }}</h3>
-                    <small class="text-muted text-xs d-none d-sm-inline">Sudah dipacking / selesai</small>
+                    <small class="text-muted text-xs d-none d-sm-inline">Diserahkan kurir / terkirim</small>
+                </div>
+            </div>
+        </a>
+    </div>
+
+    <div class="col-xl-4 col-lg-4 col-md-6 col-12 mb-2">
+        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'dibatalkan']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #fff1f2; color: #e11d48;">
+                    <i class="fas fa-ban"></i>
+                </div>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #be123c;">Dibatalkan</span>
+                    <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($dibatalkanCount) }}</h3>
+                    <small class="text-muted text-xs d-none d-sm-inline">Pesanan dibatalkan / retur</small>
                 </div>
             </div>
         </a>
@@ -535,8 +610,10 @@
                         <div class="font-weight-bold text-dark text-sm">Semua Produk</div>
                         <div class="text-xs text-muted mb-1">{{ $totalProductsCount }} produk • {{ $totalOrdersCount }} resi</div>
                         <div class="d-flex flex-wrap" style="gap: 4px;">
-                            <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ $belumProsesCount }}</span>
-                            <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ $sudahSelesaiCount }}</span>
+                            <span class="pr-mini-badge" style="background: #ffedd5; color: #c2410c;">Kirim: {{ number_format($perluDikirimCount) }}</span>
+                            <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ number_format($belumProsesCount) }}</span>
+                            <span class="pr-mini-badge" style="background: #ccfbf1; color: #0f766e;">Packing: {{ number_format($sudahDipackingCount) }}</span>
+                            <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ number_format($sudahSelesaiCount) }}</span>
                         </div>
                     </div>
                 </a>
@@ -571,8 +648,14 @@
                                 <span>{{ $pItem['total_orders'] }} Resi ({{ $pItem['total_qty'] }} Pcs)</span>
                             </div>
                             <div class="d-flex flex-wrap mt-1" style="gap: 4px;">
+                                @if($pItem['perlu_dikirim_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #ffedd5; color: #c2410c;">Kirim: {{ $pItem['perlu_dikirim_count'] }}</span>
+                                @endif
                                 @if($pItem['belum_proses_count'] > 0)
                                     <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ $pItem['belum_proses_count'] }}</span>
+                                @endif
+                                @if($pItem['sudah_dipacking_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #ccfbf1; color: #0f766e;">Packing: {{ $pItem['sudah_dipacking_count'] }}</span>
                                 @endif
                                 @if($pItem['sudah_selesai_count'] > 0)
                                     <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ $pItem['sudah_selesai_count'] }}</span>
@@ -642,32 +725,44 @@
                     @endif
                 </div>
 
-                <!-- Status Filter Pills (Sudah Selesai / Belum Proses / Dibatalkan) -->
+                <!-- Status Filter Pills -->
                 <div class="mb-3">
                     <div class="text-xs font-weight-bold text-uppercase text-muted mb-2">Filter Status Proses:</div>
                     <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
                         <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'all'])) }}"
                            class="pr-status-pill {{ $statusFilter === 'all' ? 'active' : '' }}">
                             <i class="fas fa-list mr-1"></i> Semua
-                            <span class="pr-pill-count">{{ $statusCounts['all'] }}</span>
+                            <span class="pr-pill-count">{{ number_format($statusCounts['all']) }}</span>
+                        </a>
+
+                        <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'perlu_dikirim'])) }}"
+                           class="pr-status-pill pill-toship {{ $statusFilter === 'perlu_dikirim' ? 'active' : '' }}">
+                            <i class="fas fa-boxes-packing mr-1"></i> Perlu Dikirim
+                            <span class="pr-pill-count">{{ number_format($statusCounts['perlu_dikirim']) }}</span>
                         </a>
 
                         <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'belum_proses'])) }}"
                            class="pr-status-pill pill-pending {{ $statusFilter === 'belum_proses' ? 'active' : '' }}">
-                            <i class="fas fa-hourglass-half mr-1"></i> Belum Proses
-                            <span class="pr-pill-count">{{ $statusCounts['belum_proses'] }}</span>
+                            <i class="fas fa-hourglass-half mr-1"></i> Belum Diproses
+                            <span class="pr-pill-count">{{ number_format($statusCounts['belum_proses']) }}</span>
+                        </a>
+
+                        <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'sudah_dipacking'])) }}"
+                           class="pr-status-pill pill-packed {{ $statusFilter === 'sudah_dipacking' ? 'active' : '' }}">
+                            <i class="fas fa-box-open mr-1"></i> Sudah Dipacking
+                            <span class="pr-pill-count">{{ number_format($statusCounts['sudah_dipacking']) }}</span>
                         </a>
 
                         <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'sudah_selesai'])) }}"
                            class="pr-status-pill pill-done {{ $statusFilter === 'sudah_selesai' ? 'active' : '' }}">
-                            <i class="fas fa-circle-check mr-1"></i> Sudah Selesai
-                            <span class="pr-pill-count">{{ $statusCounts['sudah_selesai'] }}</span>
+                            <i class="fas fa-truck-fast mr-1"></i> Sudah Dikirim / Selesai
+                            <span class="pr-pill-count">{{ number_format($statusCounts['sudah_selesai']) }}</span>
                         </a>
 
                         <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'dibatalkan'])) }}"
                            class="pr-status-pill pill-cancel {{ $statusFilter === 'dibatalkan' ? 'active' : '' }}">
                             <i class="fas fa-ban mr-1"></i> Dibatalkan
-                            <span class="pr-pill-count">{{ $statusCounts['dibatalkan'] }}</span>
+                            <span class="pr-pill-count">{{ number_format($statusCounts['dibatalkan']) }}</span>
                         </a>
                     </div>
                 </div>
@@ -838,14 +933,24 @@
                             <!-- Row 2: Quick Per-Product Status & Copy Actions -->
                             <div class="pr-group-actions-row">
                                 @if($selectedProductKey === '')
+                                    <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'perlu_dikirim'])) }}"
+                                       class="btn btn-xs {{ $group['perlu_dikirim_count'] > 0 ? 'btn-outline-danger' : 'btn-outline-secondary' }} font-weight-bold"
+                                       title="Lihat hanya resi Perlu Dikirim untuk produk ini">
+                                        Kirim: {{ number_format($group['perlu_dikirim_count']) }}
+                                    </a>
                                     <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'belum_proses'])) }}"
                                        class="btn btn-xs {{ $group['belum_proses_count'] > 0 ? 'btn-outline-warning' : 'btn-outline-secondary' }} font-weight-bold"
-                                       title="Lihat hanya resi Belum Proses untuk produk ini">
+                                       title="Lihat hanya resi Belum Diproses untuk produk ini">
                                         Belum: {{ number_format($group['belum_proses_count']) }}
+                                    </a>
+                                    <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'sudah_dipacking'])) }}"
+                                       class="btn btn-xs {{ $group['sudah_dipacking_count'] > 0 ? 'btn-outline-info' : 'btn-outline-secondary' }} font-weight-bold"
+                                       title="Lihat hanya resi Sudah Dipacking untuk produk ini">
+                                        Packing: {{ number_format($group['sudah_dipacking_count']) }}
                                     </a>
                                     <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'sudah_selesai'])) }}"
                                        class="btn btn-xs {{ $group['sudah_selesai_count'] > 0 ? 'btn-outline-success' : 'btn-outline-secondary' }} font-weight-bold"
-                                       title="Lihat hanya resi Sudah Selesai untuk produk ini">
+                                       title="Lihat hanya resi Sudah Dikirim / Selesai untuk produk ini">
                                         Selesai: {{ number_format($group['sudah_selesai_count']) }}
                                     </a>
                                     <a href="{{ $focusProductUrl }}"
@@ -874,10 +979,14 @@
                                 <i class="fas fa-check-double fa-2x mb-2 text-secondary"></i>
                                 <div class="font-weight-bold text-dark text-sm">
                                     Tidak ada resi dengan status
-                                    @if($statusFilter === 'belum_proses')
-                                        "Belum Proses"
+                                    @if($statusFilter === 'perlu_dikirim')
+                                        "Perlu Dikirim"
+                                    @elseif($statusFilter === 'belum_proses')
+                                        "Belum Diproses"
+                                    @elseif($statusFilter === 'sudah_dipacking')
+                                        "Sudah Dipacking"
                                     @elseif($statusFilter === 'sudah_selesai')
-                                        "Sudah Selesai"
+                                        "Sudah Dikirim / Selesai"
                                     @elseif($statusFilter === 'dibatalkan')
                                         "Dibatalkan"
                                     @else
@@ -993,7 +1102,7 @@
 
                                                 <td class="text-center">
                                                     <div class="d-inline-flex align-items-center" style="gap: 4px;">
-                                                        @if($receipt['process_status'] === 'belum_proses' && auth()->user()->hasPermission('packing_station'))
+                                                        @if(in_array($receipt['process_status'], ['belum_proses', 'perlu_dikirim'], true) && auth()->user()->hasPermission('packing_station'))
                                                             <a href="{{ route('packing.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
                                                                class="btn btn-xs btn-primary font-weight-bold shadow-2xs"
                                                                title="Proses Packing Pesanan Ini">
@@ -1096,7 +1205,7 @@
                                                     </button>
                                                 @endif
 
-                                                @if($receipt['process_status'] === 'belum_proses' && auth()->user()->hasPermission('packing_station'))
+                                                @if(in_array($receipt['process_status'], ['belum_proses', 'perlu_dikirim'], true) && auth()->user()->hasPermission('packing_station'))
                                                     <a href="{{ route('packing.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
                                                        class="btn btn-xs btn-primary font-weight-bold">
                                                         <i class="fas fa-box-open mr-1"></i> Proses
@@ -1177,7 +1286,9 @@
                         <div class="font-weight-bold text-dark text-sm">Semua Produk</div>
                         <div class="text-xs text-muted mb-1">{{ $totalProductsCount }} produk • {{ number_format($totalOrdersCount) }} resi</div>
                         <div class="d-flex flex-wrap" style="gap: 4px;">
+                            <span class="pr-mini-badge" style="background: #ffedd5; color: #c2410c;">Kirim: {{ number_format($perluDikirimCount) }}</span>
                             <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ number_format($belumProsesCount) }}</span>
+                            <span class="pr-mini-badge" style="background: #ccfbf1; color: #0f766e;">Packing: {{ number_format($sudahDipackingCount) }}</span>
                             <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ number_format($sudahSelesaiCount) }}</span>
                         </div>
                     </div>
@@ -1212,8 +1323,14 @@
                                 <span>{{ number_format($pModalItem['total_orders']) }} Resi ({{ number_format($pModalItem['total_qty']) }} Pcs)</span>
                             </div>
                             <div class="d-flex flex-wrap mt-1" style="gap: 4px;">
+                                @if($pModalItem['perlu_dikirim_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #ffedd5; color: #c2410c;">Kirim: {{ number_format($pModalItem['perlu_dikirim_count']) }}</span>
+                                @endif
                                 @if($pModalItem['belum_proses_count'] > 0)
                                     <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ number_format($pModalItem['belum_proses_count']) }}</span>
+                                @endif
+                                @if($pModalItem['sudah_dipacking_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #ccfbf1; color: #0f766e;">Packing: {{ number_format($pModalItem['sudah_dipacking_count']) }}</span>
                                 @endif
                                 @if($pModalItem['sudah_selesai_count'] > 0)
                                     <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ number_format($pModalItem['sudah_selesai_count']) }}</span>
