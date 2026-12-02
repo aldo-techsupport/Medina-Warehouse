@@ -369,3 +369,35 @@ test('it filters product receipts by date range combined with product and proces
         ->assertSee('RESI-DATE-OLD')
         ->assertSee('RESI-DATE-NEW');
 });
+
+test('it previews up to 5 receipts per product in all-products view and displays all receipts when focusing one product', function () {
+    for ($i = 1; $i <= 7; $i++) {
+        ShopeeOrder::create([
+            'order_sn' => "ORD-BULK-00{$i}",
+            'tracking_number' => "RESI-BULK-00{$i}",
+            'shipping_carrier' => 'SPX Express',
+            'order_status' => 'READY_TO_SHIP',
+            'total_amount' => 100000,
+            'buyer_username' => "buyer_{$i}",
+            'items_data' => [
+                ['item_sku' => 'SKU-BULK-1', 'item_name' => 'Produk Etalase Ramai', 'model_quantity_purchased' => 1],
+            ],
+        ]);
+    }
+
+    // All-products view renders mobile picker and caps inline preview at 5 with "Lihat Semua 7 Resi" CTA
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index'))
+        ->assertStatus(200)
+        ->assertSee('Pilih Produk')
+        ->assertSee('Produk Etalase Ramai')
+        ->assertSee('Lihat Semua 7 Resi');
+
+    // Focusing the specific product shows all 7 receipts
+    $this->actingAs($this->adminUser)
+        ->get(route('product-receipts.index', ['product' => 'sku:sku-bulk-1']))
+        ->assertStatus(200)
+        ->assertSee('RESI-BULK-001')
+        ->assertSee('RESI-BULK-007')
+        ->assertDontSee('Lihat Semua 7 Resi');
+});

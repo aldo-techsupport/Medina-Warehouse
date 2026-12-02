@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ShopeeOrder;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -193,6 +194,10 @@ class ProductReceiptController extends Controller
         $displayedReceiptsTotal = 0;
         $displayedQtyTotal = 0;
         $visibleTrackingNumbers = [];
+        $previewLimit = 5;
+        $perPage = 30;
+        $currentPage = max(1, (int) $request->input('page', 1));
+        $receiptPaginator = null;
 
         foreach ($scopedGroups as $key => $group) {
             $matchedBeforeStatus = [];
@@ -249,9 +254,33 @@ class ProductReceiptController extends Controller
                 }
             }
 
+            $filteredCount = count($filteredReceipts);
+
+            if ($selectedProductKey !== '') {
+                $offset = ($currentPage - 1) * $perPage;
+                $renderedReceipts = array_slice($filteredReceipts, $offset, $perPage);
+                $hasMorePreview = false;
+
+                $receiptPaginator = new LengthAwarePaginator(
+                    $renderedReceipts,
+                    $filteredCount,
+                    $perPage,
+                    $currentPage,
+                    [
+                        'path' => $request->url(),
+                        'query' => $request->query(),
+                    ]
+                );
+            } else {
+                $renderedReceipts = array_slice($filteredReceipts, 0, $previewLimit);
+                $hasMorePreview = $filteredCount > $previewLimit;
+            }
+
             $displayedGroups[$key] = array_merge($group, [
                 'filtered_receipts' => $filteredReceipts,
-                'filtered_count' => count($filteredReceipts),
+                'rendered_receipts' => $renderedReceipts,
+                'has_more_preview' => $hasMorePreview,
+                'filtered_count' => $filteredCount,
                 'filtered_qty' => $groupFilteredQty,
                 'filtered_belum_count' => $groupBelumCount,
                 'filtered_selesai_count' => $groupSelesaiCount,
@@ -259,7 +288,7 @@ class ProductReceiptController extends Controller
                 'filtered_tracking_numbers' => array_keys($groupTrackingNumbers),
             ]);
 
-            $displayedReceiptsTotal += count($filteredReceipts);
+            $displayedReceiptsTotal += $filteredCount;
             $displayedQtyTotal += $groupFilteredQty;
         }
 
@@ -290,7 +319,9 @@ class ProductReceiptController extends Controller
             'statusCounts',
             'displayedReceiptsTotal',
             'displayedQtyTotal',
-            'visibleTrackingNumbers'
+            'visibleTrackingNumbers',
+            'previewLimit',
+            'receiptPaginator'
         ));
     }
 

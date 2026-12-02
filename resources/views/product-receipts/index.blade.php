@@ -29,14 +29,21 @@
         border: 1px solid #e2e8f0;
         text-decoration: none !important;
         display: block;
+        overflow: hidden;
     }
     .pr-kpi-card:hover {
         transform: translateY(-2px);
         box-shadow: 0 4px 12px rgba(0,0,0,0.06);
     }
+    .pr-kpi-icon {
+        width: 44px;
+        height: 44px;
+        font-size: 18px;
+        flex-shrink: 0;
+    }
     .pr-status-pill {
         border-radius: 20px;
-        padding: 6px 14px;
+        padding: 6px 13px;
         font-size: 12.5px;
         font-weight: 600;
         text-decoration: none !important;
@@ -46,6 +53,7 @@
         border: 1.5px solid #e2e8f0;
         background: #ffffff;
         color: #475569;
+        white-space: nowrap;
     }
     .pr-status-pill:hover {
         background: #f8fafc;
@@ -113,6 +121,7 @@
     .pr-product-list {
         max-height: 680px;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
     }
     .pr-product-item {
         display: flex;
@@ -133,8 +142,8 @@
         border-left-color: #2563eb;
     }
     .pr-product-thumb {
-        width: 40px;
-        height: 40px;
+        width: 42px;
+        height: 42px;
         border-radius: 8px;
         object-fit: cover;
         flex-shrink: 0;
@@ -142,8 +151,8 @@
         background: #f8fafc;
     }
     .pr-product-thumb-placeholder {
-        width: 40px;
-        height: 40px;
+        width: 42px;
+        height: 42px;
         border-radius: 8px;
         flex-shrink: 0;
         background: #f1f5f9;
@@ -161,6 +170,60 @@
     .pr-group-header {
         background: linear-gradient(90deg, #f8fafc 0%, #ffffff 100%);
         border-bottom: 1px solid #e2e8f0;
+        padding: 12px 14px;
+    }
+    /* Responsive 2-row header on mobile so long product titles NEVER squeeze vertically */
+    .pr-group-header-inner {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        width: 100%;
+    }
+    .pr-group-title-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+    }
+    .pr-group-title-body {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: 100%;
+    }
+    .pr-group-title-text {
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #0f172a;
+        overflow-wrap: break-word;
+        word-break: break-word;
+        white-space: normal;
+    }
+    .pr-group-actions-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+    }
+    @media (min-width: 768px) {
+        .pr-group-header-inner {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .pr-group-title-row {
+            flex: 1 1 0%;
+            min-width: 240px;
+            width: auto;
+        }
+        .pr-group-actions-row {
+            width: auto;
+            flex-shrink: 0;
+            justify-content: flex-end;
+        }
     }
     .pr-mini-badge {
         font-size: 10.5px;
@@ -171,7 +234,7 @@
     }
     .pr-date-chip {
         border-radius: 16px;
-        padding: 3px 10px;
+        padding: 4px 10px;
         font-size: 11.5px;
         font-weight: 600;
         text-decoration: none !important;
@@ -181,6 +244,7 @@
         background: #ffffff;
         color: #475569;
         transition: all 0.15s ease;
+        white-space: nowrap;
     }
     .pr-date-chip:hover {
         background: #f1f5f9;
@@ -191,8 +255,113 @@
         border-color: #1e293b;
         color: #ffffff !important;
     }
-    #prVideoModal {
+    /* Horizontal touch scroll strip for mobile product chips */
+    .pr-mobile-chip-strip {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        padding-bottom: 4px;
+        scrollbar-width: none;
+    }
+    .pr-mobile-chip-strip::-webkit-scrollbar {
+        display: none;
+    }
+    .pr-mobile-product-chip {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: 18px;
+        border: 1.5px solid #e2e8f0;
+        background: #ffffff;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none !important;
+        max-width: 230px;
+    }
+    .pr-mobile-product-chip.active {
+        background: #2563eb;
+        border-color: #2563eb;
+        color: #ffffff !important;
+    }
+    .pr-mobile-product-chip-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 145px;
+        display: inline-block;
+    }
+    .pr-mobile-product-chip-badge {
+        background: rgba(15, 23, 42, 0.08);
+        border-radius: 10px;
+        padding: 1px 6px;
+        font-size: 10.5px;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+    .pr-mobile-product-chip.active .pr-mobile-product-chip-badge {
+        background: rgba(255, 255, 255, 0.25);
+        color: #ffffff;
+    }
+    /* Mobile Receipt Card List */
+    .pr-mobile-receipt-card {
+        padding: 12px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        background: #ffffff;
+    }
+    .pr-mobile-receipt-card:last-child {
+        border-bottom: 0;
+    }
+    .pr-mobile-resi-code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
+        font-weight: 700;
+        color: #0f172a;
+        word-break: break-all;
+    }
+    /* iOS Safari safe form controls */
+    .pr-filter-control {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+    input[type="date"].pr-filter-control {
+        -webkit-appearance: none;
+        appearance: none;
+        min-height: 31px;
+        background-color: #ffffff;
+    }
+    .pr-collapse-chevron {
+        transition: transform 0.2s ease;
+    }
+    .pr-collapse-chevron.collapsed {
+        transform: rotate(-90deg);
+    }
+    #prVideoModal, #mobileProductModal {
         z-index: 1060 !important;
+    }
+    @media (max-width: 767.98px) {
+        .pr-kpi-icon {
+            width: 34px;
+            height: 34px;
+            font-size: 14px;
+        }
+        .pr-kpi-card h3 {
+            font-size: 1.25rem;
+        }
+        .pr-status-pill {
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+        .pr-product-thumb, .pr-product-thumb-placeholder {
+            width: 38px;
+            height: 38px;
+        }
     }
 </style>
 @endpush
@@ -208,18 +377,29 @@
     $yesterdayStr = now()->subDay()->toDateString();
     $last7Str = now()->subDays(6)->toDateString();
     $monthStartStr = now()->startOfMonth()->toDateString();
+    $baseParams = array_filter(array_merge($dateParams, [
+        'product' => $selectedProductKey ?: null,
+        'carrier' => $carrierFilter ?: null,
+        'search' => $searchQuery ?: null,
+    ]));
+    $nonDateParams = array_filter([
+        'product' => $selectedProductKey ?: null,
+        'status' => $statusFilter !== 'all' ? $statusFilter : null,
+        'carrier' => $carrierFilter ?: null,
+        'search' => $searchQuery ?: null,
+    ]);
 @endphp
 
 <!-- KPI Summary Cards -->
-<div class="row mb-3">
+<div class="row mb-2 mb-md-3">
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
         <a href="{{ route('product-receipts.index', $dateParams) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
-            <div class="card-body p-3 d-flex align-items-center">
-                <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #eff6ff; color: #2563eb; font-size: 18px;">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #eff6ff; color: #2563eb;">
                     <i class="fas fa-boxes-stacked"></i>
                 </div>
-                <div class="min-width-0">
-                    <span class="text-xs font-weight-bold text-uppercase text-muted d-block">Total Produk</span>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase text-muted d-block text-truncate">Total Produk</span>
                     <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($totalProductsCount) }}</h3>
                     <small class="text-muted text-xs d-none d-sm-inline">Produk yang memiliki resi</small>
                 </div>
@@ -229,12 +409,12 @@
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_merge($dateParams, ['status' => 'all'])) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
-            <div class="card-body p-3 d-flex align-items-center">
-                <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #f1f5f9; color: #334155; font-size: 18px;">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #f1f5f9; color: #334155;">
                     <i class="fas fa-receipt"></i>
                 </div>
-                <div class="min-width-0">
-                    <span class="text-xs font-weight-bold text-uppercase text-muted d-block">Total Resi</span>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase text-muted d-block text-truncate">Total Resi</span>
                     <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($totalOrdersCount) }}</h3>
                     <small class="text-muted text-xs d-none d-sm-inline">Semua pesanan tercatat</small>
                 </div>
@@ -244,12 +424,12 @@
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'belum_proses']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100" style="background: {{ $belumProsesCount > 0 ? '#fffbeb' : '#ffffff' }}; border-color: {{ $belumProsesCount > 0 ? '#fcd34d' : '#e2e8f0' }} !important;">
-            <div class="card-body p-3 d-flex align-items-center">
-                <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #fef3c7; color: #d97706; font-size: 18px;">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #fef3c7; color: #d97706;">
                     <i class="fas fa-hourglass-half"></i>
                 </div>
-                <div class="min-width-0">
-                    <span class="text-xs font-weight-bold text-uppercase d-block" style="color: #b45309;">Belum Proses</span>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase d-block text-truncate" style="color: #b45309;">Belum Proses</span>
                     <h3 class="font-weight-bold mb-0" style="color: #92400e;">{{ number_format($belumProsesCount) }}</h3>
                     <small class="text-xs d-none d-sm-inline" style="color: #b45309;">Menunggu packing / proses</small>
                 </div>
@@ -259,12 +439,12 @@
 
     <div class="col-xl-3 col-lg-6 col-md-6 col-6 mb-2">
         <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $selectedProductKey ?: null, 'status' => 'sudah_selesai']))) }}" class="card shadow-sm border-0 pr-kpi-card h-100 bg-white">
-            <div class="card-body p-3 d-flex align-items-center">
-                <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: #ecfdf5; color: #059669; font-size: 18px;">
+            <div class="card-body p-2 p-sm-3 d-flex align-items-center">
+                <div class="rounded-circle d-flex align-items-center justify-content-center mr-2 mr-sm-3 pr-kpi-icon" style="background: #ecfdf5; color: #059669;">
                     <i class="fas fa-circle-check"></i>
                 </div>
-                <div class="min-width-0">
-                    <span class="text-xs font-weight-bold text-uppercase text-success d-block">Sudah Selesai</span>
+                <div style="min-width: 0;">
+                    <span class="text-xs font-weight-bold text-uppercase text-success d-block text-truncate">Sudah Selesai</span>
                     <h3 class="font-weight-bold mb-0 text-dark">{{ number_format($sudahSelesaiCount) }}</h3>
                     <small class="text-muted text-xs d-none d-sm-inline">Sudah dipacking / selesai</small>
                 </div>
@@ -273,9 +453,55 @@
     </div>
 </div>
 
-<!-- Main Workspace: Product Selector (Left) + Filtered Receipts (Right) -->
+<!-- Mobile & Tablet Product Picker Bar (Visible on iOS & Android < 992px) -->
+<div class="card shadow-sm border-0 mb-3 d-lg-none">
+    <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2" style="gap: 8px;">
+            <div style="min-width: 0; flex: 1;">
+                <div class="text-xs font-weight-bold text-uppercase text-muted">Pilihan Produk</div>
+                <div class="font-weight-bold text-dark text-sm text-truncate">
+                    @if($selectedProduct)
+                        {{ $selectedProduct['name'] }}
+                    @else
+                        Semua Produk ({{ $totalProductsCount }} Produk)
+                    @endif
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm font-weight-bold flex-shrink-0 shadow-xs" data-toggle="modal" data-target="#mobileProductModal">
+                <i class="fas fa-tags mr-1"></i> Pilih Produk
+            </button>
+        </div>
+
+        <!-- Horizontal Quick-Swipe Product Chips -->
+        <div class="pr-mobile-chip-strip">
+            <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null]))) }}"
+               class="pr-mobile-product-chip {{ $selectedProductKey === '' ? 'active' : '' }}">
+                <i class="fas fa-layer-group"></i>
+                <span>Semua Produk</span>
+                <span class="pr-mobile-product-chip-badge">{{ $totalOrdersCount }}</span>
+            </a>
+
+            @foreach($productCatalog as $pChip)
+                @php
+                    $chipUrl = route('product-receipts.index', array_filter(array_merge($dateParams, [
+                        'product' => $pChip['key'],
+                        'status' => $statusFilter !== 'all' ? $statusFilter : null,
+                        'carrier' => $carrierFilter ?: null,
+                        'search' => $searchQuery ?: null,
+                    ])));
+                @endphp
+                <a href="{{ $chipUrl }}" class="pr-mobile-product-chip {{ $selectedProductKey === $pChip['key'] ? 'active' : '' }}" title="{{ $pChip['name'] }}">
+                    <span class="pr-mobile-product-chip-name">{{ $pChip['name'] }}</span>
+                    <span class="pr-mobile-product-chip-badge">{{ $pChip['total_orders'] }}</span>
+                </a>
+            @endforeach
+        </div>
+    </div>
+</div>
+
+<!-- Main Workspace: Product Selector (Left on Desktop) + Filtered Receipts (Right) -->
 <div class="row">
-    <!-- Left Column: Daftar Produk (Desktop) -->
+    <!-- Left Column: Daftar Produk (Desktop >= 992px) -->
     <div class="col-lg-4 col-xl-3 mb-3 d-none d-lg-block">
         <div class="card shadow-sm border-0 mb-0">
             <div class="card-header bg-white py-2 px-3">
@@ -372,34 +598,34 @@
         <div class="card shadow-sm border-0 mb-3">
             <div class="card-body p-3">
                 <!-- Selected Product Context Banner -->
-                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom" style="gap: 10px;">
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center mb-3 pb-2 border-bottom" style="gap: 10px;">
                     @if($selectedProduct)
-                        <div class="d-flex align-items-center" style="min-width: 0;">
+                        <div class="d-flex align-items-start" style="min-width: 0; width: 100%; gap: 10px;">
                             @if(!empty($selectedProduct['image_url']))
-                                <img src="{{ $selectedProduct['image_url'] }}" alt="{{ $selectedProduct['name'] }}" class="pr-product-thumb mr-2" style="width: 44px; height: 44px;">
+                                <img src="{{ $selectedProduct['image_url'] }}" alt="{{ $selectedProduct['name'] }}" class="pr-product-thumb" style="width: 44px; height: 44px;">
                             @else
-                                <div class="pr-product-thumb-placeholder mr-2" style="width: 44px; height: 44px;">
+                                <div class="pr-product-thumb-placeholder" style="width: 44px; height: 44px;">
                                     <i class="fas fa-box"></i>
                                 </div>
                             @endif
-                            <div style="min-width: 0;">
+                            <div style="min-width: 0; flex: 1;">
                                 <span class="badge badge-primary mb-1" style="font-size: 10px;">Produk Dipilih</span>
-                                <h6 class="font-weight-bold text-dark mb-0">{{ $selectedProduct['name'] }}</h6>
-                                <small class="text-muted">SKU: <strong>{{ $selectedProduct['sku'] }}</strong> • Total {{ $selectedProduct['total_orders'] }} Resi ({{ $selectedProduct['total_qty'] }} Pcs)</small>
+                                <h6 class="font-weight-bold text-dark mb-0" style="overflow-wrap: break-word; word-break: break-word;">{{ $selectedProduct['name'] }}</h6>
+                                <small class="text-muted d-block">SKU: <strong>{{ $selectedProduct['sku'] }}</strong> • Total {{ $selectedProduct['total_orders'] }} Resi ({{ $selectedProduct['total_qty'] }} Pcs)</small>
                             </div>
                         </div>
-                        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null]))) }}" class="btn btn-xs btn-outline-secondary font-weight-bold">
+                        <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null]))) }}" class="btn btn-xs btn-outline-secondary font-weight-bold flex-shrink-0">
                             <i class="fas fa-arrow-left mr-1"></i> Semua Produk
                         </a>
                     @else
-                        <div>
+                        <div style="min-width: 0; flex: 1;">
                             <h6 class="font-weight-bold text-dark mb-0">
                                 <i class="fas fa-filter text-primary mr-1"></i> Daftar Resi Dikelompokkan per Produk
                             </h6>
-                            <small class="text-muted">
-                                Menampilkan <strong>{{ count($displayedGroups) }}</strong> produk • <strong>{{ $displayedReceiptsTotal }}</strong> baris resi ({{ number_format($displayedQtyTotal) }} Pcs)
+                            <small class="text-muted d-block mt-1">
+                                Menampilkan <strong>{{ count($displayedGroups) }}</strong> produk • <strong>{{ number_format($displayedReceiptsTotal) }}</strong> baris resi ({{ number_format($displayedQtyTotal) }} Pcs)
                                 @if($dateFrom !== '' || $dateTo !== '')
-                                    <span class="badge badge-dark ml-1">
+                                    <span class="badge badge-dark ml-1 mt-1">
                                         <i class="far fa-calendar-alt mr-1"></i>
                                         {{ $dateFrom !== '' ? \Carbon\Carbon::parse($dateFrom)->format('d M Y') : '...' }}
                                         —
@@ -408,6 +634,11 @@
                                 @endif
                             </small>
                         </div>
+                        @if(count($displayedGroups) > 1)
+                            <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold flex-shrink-0" id="toggleAllGroupsBtn" onclick="toggleAllProductGroups()">
+                                <i class="fas fa-compress-alt mr-1"></i> Ringkas Semua
+                            </button>
+                        @endif
                     @endif
                 </div>
 
@@ -415,20 +646,6 @@
                 <div class="mb-3">
                     <div class="text-xs font-weight-bold text-uppercase text-muted mb-2">Filter Status Proses:</div>
                     <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
-                        @php
-                            $baseParams = array_filter(array_merge($dateParams, [
-                                'product' => $selectedProductKey ?: null,
-                                'carrier' => $carrierFilter ?: null,
-                                'search' => $searchQuery ?: null,
-                            ]));
-                            $nonDateParams = array_filter([
-                                'product' => $selectedProductKey ?: null,
-                                'status' => $statusFilter !== 'all' ? $statusFilter : null,
-                                'carrier' => $carrierFilter ?: null,
-                                'search' => $searchQuery ?: null,
-                            ]);
-                        @endphp
-
                         <a href="{{ route('product-receipts.index', array_merge($baseParams, ['status' => 'all'])) }}"
                            class="pr-status-pill {{ $statusFilter === 'all' ? 'active' : '' }}">
                             <i class="fas fa-list mr-1"></i> Semua
@@ -489,7 +706,7 @@
                         <!-- Product Select Dropdown -->
                         <div class="col-12 col-md-4 mb-2">
                             <label class="text-xs text-muted font-weight-bold mb-1">Produk</label>
-                            <select name="product" class="form-control form-control-sm" onchange="this.form.submit()">
+                            <select name="product" class="form-control form-control-sm pr-filter-control" onchange="this.form.submit()">
                                 <option value="">-- Semua Produk ({{ $totalProductsCount }}) --</option>
                                 @foreach($productCatalog as $pOption)
                                     <option value="{{ $pOption['key'] }}" {{ $selectedProductKey === $pOption['key'] ? 'selected' : '' }}>
@@ -502,19 +719,19 @@
                         <!-- Date From -->
                         <div class="col-6 col-md-3 mb-2">
                             <label class="text-xs text-muted font-weight-bold mb-1">Dari Tanggal</label>
-                            <input type="date" name="date_from" class="form-control form-control-sm" value="{{ $dateFrom }}">
+                            <input type="date" name="date_from" class="form-control form-control-sm pr-filter-control" value="{{ $dateFrom }}">
                         </div>
 
                         <!-- Date To -->
                         <div class="col-6 col-md-3 mb-2">
                             <label class="text-xs text-muted font-weight-bold mb-1">Sampai Tanggal</label>
-                            <input type="date" name="date_to" class="form-control form-control-sm" value="{{ $dateTo }}">
+                            <input type="date" name="date_to" class="form-control form-control-sm pr-filter-control" value="{{ $dateTo }}">
                         </div>
 
                         <!-- Carrier Dropdown -->
                         <div class="col-12 col-md-2 mb-2">
                             <label class="text-xs text-muted font-weight-bold mb-1">Ekspedisi</label>
-                            <select name="carrier" class="form-control form-control-sm" onchange="this.form.submit()">
+                            <select name="carrier" class="form-control form-control-sm pr-filter-control" onchange="this.form.submit()">
                                 <option value="">Semua</option>
                                 @foreach($carriersList as $cName)
                                     <option value="{{ $cName }}" {{ $carrierFilter === $cName ? 'selected' : '' }}>{{ $cName }}</option>
@@ -528,7 +745,7 @@
                                 <div class="input-group-prepend">
                                     <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
                                 </div>
-                                <input type="text" name="search" class="form-control border-left-0"
+                                <input type="text" name="search" class="form-control border-left-0 pr-filter-control"
                                        placeholder="Cari resi, Order SN, produk, SKU, varian, atau pembeli..."
                                        value="{{ $searchQuery }}">
                             </div>
@@ -557,7 +774,7 @@
                     <i class="fas fa-box-open fa-3x mb-3 text-secondary"></i>
                     <h6 class="font-weight-bold text-dark">Tidak Ada Resi Produk yang Cocok</h6>
                     <p class="text-sm mb-3">
-                        Coba ubah filter status (Belum Proses / Sudah Selesai), pilih produk lain, atau reset kata kunci pencarian.
+                        Coba ubah filter status (Belum Proses / Sudah Selesai), pilih produk lain, ubah rentang tanggal, atau reset pencarian.
                     </p>
                     <a href="{{ route('product-receipts.index') }}" class="btn btn-sm btn-outline-primary font-weight-bold">
                         <i class="fas fa-undo mr-1"></i> Reset Filter
@@ -566,48 +783,75 @@
             </div>
         @else
             @foreach($displayedGroups as $group)
+                @php
+                    $groupCollapseId = 'pr-group-body-'.$loop->index;
+                    $focusProductUrl = route('product-receipts.index', array_filter(array_merge($dateParams, [
+                        'product' => $group['key'],
+                        'status' => $statusFilter !== 'all' ? $statusFilter : null,
+                        'carrier' => $carrierFilter ?: null,
+                        'search' => $searchQuery ?: null,
+                    ])));
+                @endphp
                 <div class="card shadow-sm pr-group-card mb-3">
-                    <!-- Product Group Header -->
-                    <div class="card-header pr-group-header py-2 px-3">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 8px;">
-                            <div class="d-flex align-items-center" style="min-width: 0; flex: 1;">
+                    <!-- Responsive Product Group Header (2-row on mobile, 1-row on desktop) -->
+                    <div class="card-header pr-group-header">
+                        <div class="pr-group-header-inner">
+                            <!-- Row 1: Thumbnail + Full-Width Product Name & Badges + Collapse Toggle -->
+                            <div class="pr-group-title-row">
                                 @if(!empty($group['image_url']))
-                                    <img src="{{ $group['image_url'] }}" alt="{{ $group['name'] }}" class="pr-product-thumb mr-2" loading="lazy">
+                                    <img src="{{ $group['image_url'] }}" alt="{{ $group['name'] }}" class="pr-product-thumb" loading="lazy">
                                 @else
-                                    <div class="pr-product-thumb-placeholder mr-2">
+                                    <div class="pr-product-thumb-placeholder">
                                         <i class="fas fa-box"></i>
                                     </div>
                                 @endif
-                                <div style="min-width: 0;">
-                                    <div class="font-weight-bold text-dark" style="font-size: 13.5px; line-height: 1.3;">
+
+                                <div class="pr-group-title-body">
+                                    <div class="pr-group-title-text">
                                         @if($selectedProductKey !== $group['key'])
-                                            <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['product' => $group['key'], 'status' => $statusFilter !== 'all' ? $statusFilter : null]))) }}" class="text-dark">
+                                            <a href="{{ $focusProductUrl }}" class="text-dark">
                                                 {{ $group['name'] }}
                                             </a>
                                         @else
                                             {{ $group['name'] }}
                                         @endif
                                     </div>
-                                    <div class="d-flex flex-wrap align-items-center mt-1" style="gap: 6px; font-size: 11.5px;">
+                                    <div class="d-flex flex-wrap align-items-center mt-1" style="gap: 5px; font-size: 11px;">
                                         <span class="badge badge-light border text-dark">SKU: {{ $group['sku'] }}</span>
-                                        <span class="badge badge-primary">{{ $group['filtered_count'] }} Resi</span>
+                                        <span class="badge badge-primary">{{ number_format($group['filtered_count']) }} Resi</span>
                                         <span class="badge badge-info">{{ number_format($group['filtered_qty']) }} Pcs</span>
                                     </div>
                                 </div>
+
+                                @if($selectedProductKey === '')
+                                    <button type="button"
+                                            class="btn btn-xs btn-light border text-muted flex-shrink-0 pr-group-toggle-btn"
+                                            data-toggle="collapse"
+                                            data-target="#{{ $groupCollapseId }}"
+                                            aria-expanded="true"
+                                            title="Buka / Tutup Daftar Resi">
+                                        <i class="fas fa-chevron-down pr-collapse-chevron"></i>
+                                    </button>
+                                @endif
                             </div>
 
-                            <!-- Quick Per-Product Actions -->
-                            <div class="d-flex flex-wrap align-items-center" style="gap: 4px;">
+                            <!-- Row 2: Quick Per-Product Status & Copy Actions -->
+                            <div class="pr-group-actions-row">
                                 @if($selectedProductKey === '')
                                     <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'belum_proses'])) }}"
                                        class="btn btn-xs {{ $group['belum_proses_count'] > 0 ? 'btn-outline-warning' : 'btn-outline-secondary' }} font-weight-bold"
                                        title="Lihat hanya resi Belum Proses untuk produk ini">
-                                        Belum: {{ $group['belum_proses_count'] }}
+                                        Belum: {{ number_format($group['belum_proses_count']) }}
                                     </a>
                                     <a href="{{ route('product-receipts.index', array_merge($dateParams, ['product' => $group['key'], 'status' => 'sudah_selesai'])) }}"
                                        class="btn btn-xs {{ $group['sudah_selesai_count'] > 0 ? 'btn-outline-success' : 'btn-outline-secondary' }} font-weight-bold"
                                        title="Lihat hanya resi Sudah Selesai untuk produk ini">
-                                        Selesai: {{ $group['sudah_selesai_count'] }}
+                                        Selesai: {{ number_format($group['sudah_selesai_count']) }}
+                                    </a>
+                                    <a href="{{ $focusProductUrl }}"
+                                       class="btn btn-xs btn-outline-dark font-weight-bold"
+                                       title="Fokus cek produk ini">
+                                        <i class="fas fa-eye mr-1"></i> Cek Produk
                                     </a>
                                 @endif
 
@@ -623,10 +867,10 @@
                         </div>
                     </div>
 
-                    <!-- Product Receipts Table -->
-                    <div class="card-body p-0 table-responsive">
-                        @if(empty($group['filtered_receipts']))
-                            <div class="text-center py-4 px-3 text-muted">
+                    <!-- Product Receipts Body (Collapsible in Semua Produk mode) -->
+                    <div id="{{ $groupCollapseId }}" class="collapse show pr-group-collapse-body">
+                        @if(empty($group['rendered_receipts']))
+                            <div class="card-body text-center py-4 px-3 text-muted">
                                 <i class="fas fa-check-double fa-2x mb-2 text-secondary"></i>
                                 <div class="font-weight-bold text-dark text-sm">
                                     Tidak ada resi dengan status
@@ -646,138 +890,350 @@
                                 </a>
                             </div>
                         @else
-                            <table class="table table-hover table-striped mb-0 text-sm align-middle table-mobile-responsive">
-                                <thead class="bg-light text-muted">
-                                    <tr>
-                                        <th style="width: 230px;">No. Resi & Order SN</th>
-                                        <th>Varian & Qty</th>
-                                        <th style="width: 170px;">Pembeli & Ekspedisi</th>
-                                        <th style="width: 175px;" class="text-center">Status Proses</th>
-                                        <th style="width: 130px;" class="text-center">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach($group['filtered_receipts'] as $receipt)
-                                        @php
-                                            /** @var \App\Models\ShopeeOrder $order */
-                                            $order = $receipt['order'];
-                                            $processInfo = $receipt['process_info'];
-                                            $carrierStyle = $order->carrier_style;
-                                            $hasVideo = $receipt['has_video'];
-                                            $latestPacking = $receipt['latest_packing'];
-                                            $resiValue = $order->tracking_number ?: '';
-                                        @endphp
+                            <!-- Desktop Table View (>= 768px) -->
+                            <div class="card-body p-0 table-responsive d-none d-md-block">
+                                <table class="table table-hover table-striped mb-0 text-sm align-middle">
+                                    <thead class="bg-light text-muted">
                                         <tr>
-                                            <!-- No. Resi & Order SN -->
-                                            <td>
-                                                <div class="d-flex align-items-center mb-1">
-                                                    <span class="font-weight-bold text-dark" style="font-family: monospace; font-size: 13px;">
-                                                        {{ $resiValue !== '' ? $resiValue : 'Belum ada resi' }}
-                                                    </span>
-                                                    @if($resiValue !== '')
-                                                        <button type="button"
-                                                                class="btn btn-link btn-xs text-muted p-0 ml-2"
-                                                                onclick="copySingleResi(@js($resiValue))"
-                                                                title="Salin Nomor Resi">
-                                                            <i class="fas fa-copy"></i>
-                                                        </button>
-                                                    @endif
-                                                </div>
-                                                <div class="text-xs text-muted">{{ $order->order_sn }}</div>
-                                                <div class="text-xs text-muted">
-                                                    <i class="far fa-clock mr-1"></i>{{ $order->created_at?->format('d/m/Y H:i') ?? '-' }}
-                                                </div>
-                                            </td>
-
-                                            <!-- Varian & Qty -->
-                                            <td>
-                                                <div class="d-flex flex-wrap align-items-center" style="gap: 4px;">
-                                                    <span class="badge badge-dark font-weight-bold px-2 py-1">
-                                                        x{{ $receipt['qty'] }} Pcs
-                                                    </span>
-                                                    @if(!empty($receipt['variants']))
-                                                        @foreach($receipt['variants'] as $variant)
-                                                            <span class="badge badge-light border text-dark">{{ $variant }}</span>
-                                                        @endforeach
-                                                    @else
-                                                        <span class="text-muted text-xs">Standar</span>
-                                                    @endif
-                                                </div>
-                                                @if($receipt['other_items_count'] > 0)
-                                                    <div class="mt-1">
-                                                        <span class="badge badge-info" style="font-size: 10.5px;">
-                                                            <i class="fas fa-boxes mr-1"></i> +{{ $receipt['other_items_count'] }} produk lain di resi ini
-                                                        </span>
-                                                    </div>
-                                                @endif
-                                            </td>
-
-                                            <!-- Pembeli & Ekspedisi -->
-                                            <td>
-                                                <div class="font-weight-semibold text-dark text-xs mb-1">
-                                                    <i class="fas fa-user-circle text-muted mr-1"></i>{{ $order->buyer_username ?? '-' }}
-                                                </div>
-                                                <span class="badge py-1 px-2 font-weight-bold"
-                                                      style="background-color: {{ $carrierStyle['bg'] }}; color: {{ $carrierStyle['color'] }}; font-size: 10.5px; border-radius: 4px;">
-                                                    {{ $carrierStyle['name'] }}
-                                                </span>
-                                            </td>
-
-                                            <!-- Status Proses -->
-                                            <td class="text-center">
-                                                <span class="badge badge-{{ $processInfo['badge'] }} px-2 py-1 font-weight-bold text-xs d-inline-block">
-                                                    <i class="fas {{ $processInfo['icon'] }} mr-1"></i> {{ $processInfo['label'] }}
-                                                </span>
-                                                <div class="text-muted mt-1" style="font-size: 11px;">
-                                                    {{ $processInfo['detail'] }}
-                                                </div>
-                                                @if($hasVideo)
-                                                    <div class="mt-1">
-                                                        <button type="button"
-                                                                class="btn btn-xs btn-outline-success py-0 px-2 rounded-pill font-weight-bold"
-                                                                onclick="openPrVideoModal(@js([
-                                                                    'order_sn' => $order->order_sn,
-                                                                    'tracking_number' => $order->tracking_number ?? '-',
-                                                                    'video_url' => $latestPacking->video_url,
-                                                                    'packer_name' => $latestPacking->packer_name ?? 'Staff Packing',
-                                                                    'duration' => $latestPacking->duration_formatted,
-                                                                    'packed_at' => $latestPacking->created_at?->format('d/m/Y H:i') ?? '-',
-                                                                ]))">
-                                                            <i class="fas fa-video mr-1"></i> Video Packing
-                                                        </button>
-                                                    </div>
-                                                @endif
-                                            </td>
-
-                                            <!-- Aksi -->
-                                            <td class="text-center">
-                                                <div class="d-inline-flex align-items-center" style="gap: 4px;">
-                                                    @if($receipt['process_status'] === 'belum_proses' && auth()->user()->hasPermission('packing_station'))
-                                                        <a href="{{ route('packing.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
-                                                           class="btn btn-xs btn-primary font-weight-bold shadow-2xs"
-                                                           title="Proses Packing Pesanan Ini">
-                                                            <i class="fas fa-box-open mr-1"></i> Proses
-                                                        </a>
-                                                    @endif
-
-                                                    @if(auth()->user()->hasPermission('courier_tracking'))
-                                                        <a href="{{ route('courier.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
-                                                           class="btn btn-xs btn-outline-secondary"
-                                                           title="Lihat di Lacak Kurir">
-                                                            <i class="fas fa-truck-fast"></i>
-                                                        </a>
-                                                    @endif
-                                                </div>
-                                            </td>
+                                            <th style="width: 230px;">No. Resi & Order SN</th>
+                                            <th>Varian & Qty</th>
+                                            <th style="width: 170px;">Pembeli & Ekspedisi</th>
+                                            <th style="width: 175px;" class="text-center">Status Proses</th>
+                                            <th style="width: 130px;" class="text-center">Aksi</th>
                                         </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        @foreach($group['rendered_receipts'] as $receipt)
+                                            @php
+                                                /** @var \App\Models\ShopeeOrder $order */
+                                                $order = $receipt['order'];
+                                                $processInfo = $receipt['process_info'];
+                                                $carrierStyle = $order->carrier_style;
+                                                $hasVideo = $receipt['has_video'];
+                                                $latestPacking = $receipt['latest_packing'];
+                                                $resiValue = $order->tracking_number ?: '';
+                                            @endphp
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex align-items-center mb-1">
+                                                        <span class="font-weight-bold text-dark" style="font-family: monospace; font-size: 13px;">
+                                                            {{ $resiValue !== '' ? $resiValue : 'Belum ada resi' }}
+                                                        </span>
+                                                        @if($resiValue !== '')
+                                                            <button type="button"
+                                                                    class="btn btn-link btn-xs text-muted p-0 ml-2"
+                                                                    onclick="copySingleResi(@js($resiValue))"
+                                                                    title="Salin Nomor Resi">
+                                                                <i class="fas fa-copy"></i>
+                                                            </button>
+                                                        @endif
+                                                    </div>
+                                                    <div class="text-xs text-muted">{{ $order->order_sn }}</div>
+                                                    <div class="text-xs text-muted">
+                                                        <i class="far fa-clock mr-1"></i>{{ $order->created_at?->format('d/m/Y H:i') ?? '-' }}
+                                                    </div>
+                                                </td>
+
+                                                <td>
+                                                    <div class="d-flex flex-wrap align-items-center" style="gap: 4px;">
+                                                        <span class="badge badge-dark font-weight-bold px-2 py-1">
+                                                            x{{ $receipt['qty'] }} Pcs
+                                                        </span>
+                                                        @if(!empty($receipt['variants']))
+                                                            @foreach($receipt['variants'] as $variant)
+                                                                <span class="badge badge-light border text-dark">{{ $variant }}</span>
+                                                            @endforeach
+                                                        @else
+                                                            <span class="text-muted text-xs">Standar</span>
+                                                        @endif
+                                                    </div>
+                                                    @if($receipt['other_items_count'] > 0)
+                                                        <div class="mt-1">
+                                                            <span class="badge badge-info" style="font-size: 10.5px;">
+                                                                <i class="fas fa-boxes mr-1"></i> +{{ $receipt['other_items_count'] }} produk lain di resi ini
+                                                            </span>
+                                                        </div>
+                                                    @endif
+                                                </td>
+
+                                                <td>
+                                                    <div class="font-weight-semibold text-dark text-xs mb-1">
+                                                        <i class="fas fa-user-circle text-muted mr-1"></i>{{ $order->buyer_username ?? '-' }}
+                                                    </div>
+                                                    <span class="badge py-1 px-2 font-weight-bold"
+                                                          style="background-color: {{ $carrierStyle['bg'] }}; color: {{ $carrierStyle['color'] }}; font-size: 10.5px; border-radius: 4px;">
+                                                        {{ $carrierStyle['name'] }}
+                                                    </span>
+                                                </td>
+
+                                                <td class="text-center">
+                                                    <span class="badge badge-{{ $processInfo['badge'] }} px-2 py-1 font-weight-bold text-xs d-inline-block">
+                                                        <i class="fas {{ $processInfo['icon'] }} mr-1"></i> {{ $processInfo['label'] }}
+                                                    </span>
+                                                    <div class="text-muted mt-1" style="font-size: 11px;">
+                                                        {{ $processInfo['detail'] }}
+                                                    </div>
+                                                    @if($hasVideo)
+                                                        <div class="mt-1">
+                                                            <button type="button"
+                                                                    class="btn btn-xs btn-outline-success py-0 px-2 rounded-pill font-weight-bold"
+                                                                    onclick="openPrVideoModal(@js([
+                                                                        'order_sn' => $order->order_sn,
+                                                                        'tracking_number' => $order->tracking_number ?? '-',
+                                                                        'video_url' => $latestPacking->video_url,
+                                                                        'packer_name' => $latestPacking->packer_name ?? 'Staff Packing',
+                                                                        'duration' => $latestPacking->duration_formatted,
+                                                                        'packed_at' => $latestPacking->created_at?->format('d/m/Y H:i') ?? '-',
+                                                                    ]))">
+                                                                <i class="fas fa-video mr-1"></i> Video Packing
+                                                            </button>
+                                                        </div>
+                                                    @endif
+                                                </td>
+
+                                                <td class="text-center">
+                                                    <div class="d-inline-flex align-items-center" style="gap: 4px;">
+                                                        @if($receipt['process_status'] === 'belum_proses' && auth()->user()->hasPermission('packing_station'))
+                                                            <a href="{{ route('packing.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
+                                                               class="btn btn-xs btn-primary font-weight-bold shadow-2xs"
+                                                               title="Proses Packing Pesanan Ini">
+                                                                <i class="fas fa-box-open mr-1"></i> Proses
+                                                            </a>
+                                                        @endif
+
+                                                        @if(auth()->user()->hasPermission('courier_tracking'))
+                                                            <a href="{{ route('courier.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
+                                                               class="btn btn-xs btn-outline-secondary"
+                                                               title="Lihat di Lacak Kurir">
+                                                                <i class="fas fa-truck-fast"></i>
+                                                            </a>
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Mobile Card List View (< 768px — iOS & Android Friendly, Zero Horizontal Scroll) -->
+                            <div class="d-md-none">
+                                @foreach($group['rendered_receipts'] as $receipt)
+                                    @php
+                                        /** @var \App\Models\ShopeeOrder $order */
+                                        $order = $receipt['order'];
+                                        $processInfo = $receipt['process_info'];
+                                        $carrierStyle = $order->carrier_style;
+                                        $hasVideo = $receipt['has_video'];
+                                        $latestPacking = $receipt['latest_packing'];
+                                        $resiValue = $order->tracking_number ?: '';
+                                    @endphp
+                                    <div class="pr-mobile-receipt-card">
+                                        <!-- Top Row: Tracking Number + Status Badge -->
+                                        <div class="d-flex justify-content-between align-items-start mb-1" style="gap: 8px;">
+                                            <div class="d-flex align-items-center flex-wrap" style="min-width: 0; flex: 1; gap: 6px;">
+                                                <span class="pr-mobile-resi-code">
+                                                    {{ $resiValue !== '' ? $resiValue : 'Belum ada resi' }}
+                                                </span>
+                                                @if($resiValue !== '')
+                                                    <button type="button"
+                                                            class="btn btn-xs btn-light border text-muted py-0 px-1"
+                                                            onclick="copySingleResi(@js($resiValue))"
+                                                            title="Salin Resi">
+                                                        <i class="fas fa-copy"></i>
+                                                    </button>
+                                                @endif
+                                            </div>
+                                            <span class="badge badge-{{ $processInfo['badge'] }} px-2 py-1 font-weight-bold flex-shrink-0" style="font-size: 10.5px;">
+                                                <i class="fas {{ $processInfo['icon'] }} mr-1"></i>{{ $processInfo['label'] }}
+                                            </span>
+                                        </div>
+
+                                        <!-- Order SN, Buyer & Time -->
+                                        <div class="text-xs text-muted mb-2 d-flex flex-wrap align-items-center" style="gap: 8px;">
+                                            <span>{{ $order->order_sn }}</span>
+                                            <span>•</span>
+                                            <span><i class="far fa-clock mr-1"></i>{{ $order->created_at?->format('d/m/y H:i') ?? '-' }}</span>
+                                            <span>•</span>
+                                            <span><i class="fas fa-user-circle mr-1"></i>{{ $order->buyer_username ?? '-' }}</span>
+                                        </div>
+
+                                        <!-- Qty, Variant, Carrier & Multi-item Badges -->
+                                        <div class="d-flex flex-wrap align-items-center mb-2" style="gap: 5px;">
+                                            <span class="badge badge-dark font-weight-bold px-2 py-1">x{{ $receipt['qty'] }} Pcs</span>
+                                            <span class="badge py-1 px-2 font-weight-bold"
+                                                  style="background-color: {{ $carrierStyle['bg'] }}; color: {{ $carrierStyle['color'] }}; font-size: 10.5px; border-radius: 4px;">
+                                                {{ $carrierStyle['name'] }}
+                                            </span>
+                                            @if(!empty($receipt['variants']))
+                                                @foreach($receipt['variants'] as $variant)
+                                                    <span class="badge badge-light border text-dark">{{ $variant }}</span>
+                                                @endforeach
+                                            @endif
+                                            @if($receipt['other_items_count'] > 0)
+                                                <span class="badge badge-info" style="font-size: 10.5px;">
+                                                    +{{ $receipt['other_items_count'] }} produk lain
+                                                </span>
+                                            @endif
+                                        </div>
+
+                                        <!-- Bottom Actions Row -->
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between pt-1 border-top" style="gap: 6px;">
+                                            <small class="text-muted">{{ $processInfo['detail'] }}</small>
+                                            <div class="d-flex flex-wrap align-items-center" style="gap: 6px;">
+                                                @if($hasVideo)
+                                                    <button type="button"
+                                                            class="btn btn-xs btn-outline-success font-weight-bold"
+                                                            onclick="openPrVideoModal(@js([
+                                                                'order_sn' => $order->order_sn,
+                                                                'tracking_number' => $order->tracking_number ?? '-',
+                                                                'video_url' => $latestPacking->video_url,
+                                                                'packer_name' => $latestPacking->packer_name ?? 'Staff Packing',
+                                                                'duration' => $latestPacking->duration_formatted,
+                                                                'packed_at' => $latestPacking->created_at?->format('d/m/Y H:i') ?? '-',
+                                                            ]))">
+                                                        <i class="fas fa-video mr-1"></i> Video
+                                                    </button>
+                                                @endif
+
+                                                @if($receipt['process_status'] === 'belum_proses' && auth()->user()->hasPermission('packing_station'))
+                                                    <a href="{{ route('packing.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
+                                                       class="btn btn-xs btn-primary font-weight-bold">
+                                                        <i class="fas fa-box-open mr-1"></i> Proses
+                                                    </a>
+                                                @endif
+
+                                                @if(auth()->user()->hasPermission('courier_tracking'))
+                                                    <a href="{{ route('courier.index', ['search' => $resiValue !== '' ? $resiValue : $order->order_sn]) }}"
+                                                       class="btn btn-xs btn-outline-secondary font-weight-bold">
+                                                        <i class="fas fa-truck-fast mr-1"></i> Lacak
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <!-- Preview More Footer (in Semua Produk Mode) -->
+                            @if(!empty($group['has_more_preview']))
+                                <div class="card-footer bg-light py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center" style="gap: 8px;">
+                                    <small class="text-muted">
+                                        Menampilkan <strong>{{ count($group['rendered_receipts']) }}</strong> dari <strong>{{ number_format($group['filtered_count']) }}</strong> resi produk ini.
+                                    </small>
+                                    <a href="{{ $focusProductUrl }}" class="btn btn-xs btn-primary font-weight-bold">
+                                        Lihat Semua {{ number_format($group['filtered_count']) }} Resi <i class="fas fa-arrow-right ml-1"></i>
+                                    </a>
+                                </div>
+                            @endif
+
+                            <!-- Pagination Footer (in Single Product Mode) -->
+                            @if($selectedProductKey !== '' && $receiptPaginator && $receiptPaginator->hasPages())
+                                <div class="card-footer bg-white py-2 px-3 d-flex flex-column flex-sm-row justify-content-between align-items-center" style="gap: 8px;">
+                                    <small class="text-muted">
+                                        Menampilkan {{ $receiptPaginator->firstItem() }} – {{ $receiptPaginator->lastItem() }} dari {{ number_format($receiptPaginator->total()) }} resi
+                                    </small>
+                                    <div>
+                                        {{ $receiptPaginator->links('pagination::bootstrap-4') }}
+                                    </div>
+                                </div>
+                            @endif
                         @endif
                     </div>
                 </div>
             @endforeach
         @endif
+    </div>
+</div>
+
+<!-- Mobile & Tablet Product Picker Modal -->
+<div class="modal fade" id="mobileProductModal" tabindex="-1" role="dialog" aria-labelledby="mobileProductModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+            <div class="modal-header bg-primary text-white py-2 px-3">
+                <h6 class="modal-title font-weight-bold mb-0" id="mobileProductModalLabel">
+                    <i class="fas fa-tags mr-1"></i> Pilih Produk ({{ $totalProductsCount }})
+                </h6>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="p-2 bg-light border-bottom">
+                <div class="input-group input-group-sm">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                    </div>
+                    <input type="text" id="mobileProductSearch" class="form-control border-left-0" placeholder="Ketik nama produk atau SKU..." autocomplete="off">
+                </div>
+            </div>
+            <div class="modal-body p-0" id="mobileProductList" style="max-height: 65vh; overflow-y: auto; -webkit-overflow-scrolling: touch;">
+                <a href="{{ route('product-receipts.index', array_filter(array_merge($dateParams, ['status' => $statusFilter !== 'all' ? $statusFilter : null, 'carrier' => $carrierFilter ?: null, 'search' => $searchQuery ?: null]))) }}"
+                   class="pr-product-item {{ $selectedProductKey === '' ? 'active' : '' }}"
+                   data-product-search="semua produk">
+                    <div class="pr-product-thumb-placeholder mr-2" style="background: #eff6ff; color: #2563eb; border-color: #bfdbfe;">
+                        <i class="fas fa-layer-group"></i>
+                    </div>
+                    <div class="flex-grow-1" style="min-width: 0;">
+                        <div class="font-weight-bold text-dark text-sm">Semua Produk</div>
+                        <div class="text-xs text-muted mb-1">{{ $totalProductsCount }} produk • {{ number_format($totalOrdersCount) }} resi</div>
+                        <div class="d-flex flex-wrap" style="gap: 4px;">
+                            <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ number_format($belumProsesCount) }}</span>
+                            <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ number_format($sudahSelesaiCount) }}</span>
+                        </div>
+                    </div>
+                </a>
+
+                @forelse($productCatalog as $pModalItem)
+                    @php
+                        $pModalUrl = route('product-receipts.index', array_filter(array_merge($dateParams, [
+                            'product' => $pModalItem['key'],
+                            'status' => $statusFilter !== 'all' ? $statusFilter : null,
+                            'carrier' => $carrierFilter ?: null,
+                            'search' => $searchQuery ?: null,
+                        ])));
+                    @endphp
+                    <a href="{{ $pModalUrl }}"
+                       class="pr-product-item {{ $selectedProductKey === $pModalItem['key'] ? 'active' : '' }}"
+                       data-product-search="{{ strtolower($pModalItem['name'].' '.$pModalItem['sku']) }}">
+                        @if(!empty($pModalItem['image_url']))
+                            <img src="{{ $pModalItem['image_url'] }}" alt="{{ $pModalItem['name'] }}" class="pr-product-thumb mr-2" loading="lazy">
+                        @else
+                            <div class="pr-product-thumb-placeholder mr-2">
+                                <i class="fas fa-box"></i>
+                            </div>
+                        @endif
+                        <div class="flex-grow-1" style="min-width: 0;">
+                            <div class="font-weight-bold text-dark text-xs" style="line-height: 1.35; overflow-wrap: break-word; word-break: break-word;">
+                                {{ $pModalItem['name'] }}
+                            </div>
+                            <div class="text-muted mt-1" style="font-size: 11px;">
+                                <span class="font-weight-semibold">{{ $pModalItem['sku'] }}</span>
+                                <span class="mx-1">•</span>
+                                <span>{{ number_format($pModalItem['total_orders']) }} Resi ({{ number_format($pModalItem['total_qty']) }} Pcs)</span>
+                            </div>
+                            <div class="d-flex flex-wrap mt-1" style="gap: 4px;">
+                                @if($pModalItem['belum_proses_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #fef3c7; color: #b45309;">Belum: {{ number_format($pModalItem['belum_proses_count']) }}</span>
+                                @endif
+                                @if($pModalItem['sudah_selesai_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #d1fae5; color: #047857;">Selesai: {{ number_format($pModalItem['sudah_selesai_count']) }}</span>
+                                @endif
+                                @if($pModalItem['dibatalkan_count'] > 0)
+                                    <span class="pr-mini-badge" style="background: #ffe4e6; color: #be123c;">Batal: {{ number_format($pModalItem['dibatalkan_count']) }}</span>
+                                @endif
+                            </div>
+                        </div>
+                    </a>
+                @empty
+                    <div class="text-center py-4 px-3 text-muted text-xs">
+                        Belum ada data produk dari pesanan.
+                    </div>
+                @endforelse
+            </div>
+            <div class="modal-footer bg-light py-2 px-3">
+                <button type="button" class="btn btn-secondary btn-sm btn-block font-weight-bold" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -897,14 +1353,25 @@
         }
     }
 
-    $(document).ready(function() {
-        $('#prVideoModal').on('hidden.bs.modal', function() {
-            stopPrVideo();
-        });
+    var allGroupsCollapsed = false;
+    function toggleAllProductGroups() {
+        var bodies = $('.pr-group-collapse-body');
+        var btn = $('#toggleAllGroupsBtn');
+        if (!allGroupsCollapsed) {
+            bodies.collapse('hide');
+            allGroupsCollapsed = true;
+            btn.html('<i class="fas fa-expand-alt mr-1"></i> Buka Semua');
+        } else {
+            bodies.collapse('show');
+            allGroupsCollapsed = false;
+            btn.html('<i class="fas fa-compress-alt mr-1"></i> Ringkas Semua');
+        }
+    }
 
-        $('#sidebarProductSearch').on('input', function() {
+    function bindProductListFilter(inputSelector, listSelector) {
+        $(inputSelector).on('input', function() {
             var q = $(this).val().toString().toLowerCase().trim();
-            $('#sidebarProductList .pr-product-item').each(function() {
+            $(listSelector + ' .pr-product-item').each(function() {
                 var hay = ($(this).data('product-search') || '').toString();
                 if (q === '' || hay === 'semua produk' || hay.indexOf(q) !== -1) {
                     $(this).css('display', 'flex');
@@ -912,6 +1379,27 @@
                     $(this).css('display', 'none');
                 }
             });
+        });
+    }
+
+    $(document).ready(function() {
+        $('#prVideoModal').on('hidden.bs.modal', function() {
+            stopPrVideo();
+        });
+
+        bindProductListFilter('#sidebarProductSearch', '#sidebarProductList');
+        bindProductListFilter('#mobileProductSearch', '#mobileProductList');
+
+        $('#mobileProductModal').on('shown.bs.modal', function() {
+            $('#mobileProductSearch').trigger('focus');
+        });
+
+        $('.pr-group-collapse-body').on('hide.bs.collapse', function() {
+            var targetId = $(this).attr('id');
+            $('[data-target="#' + targetId + '"] .pr-collapse-chevron').addClass('collapsed');
+        }).on('show.bs.collapse', function() {
+            var targetId = $(this).attr('id');
+            $('[data-target="#' + targetId + '"] .pr-collapse-chevron').removeClass('collapsed');
         });
     });
 </script>
