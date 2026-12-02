@@ -737,7 +737,7 @@ class ShopeeController extends Controller
             $activeSweepLock = 'shopee_web_bg_active_sweep_lock';
             if ($this->shopeeService->getSetting()->isConnected() && ! Cache::has($activeSweepLock)) {
                 Cache::put($activeSweepLock, time(), 120);
-                $activeResult = $this->shopeeService->syncActiveOrdersIncremental(20, $this->mutationService, 2);
+                $activeResult = $this->shopeeService->syncActiveOrdersIncremental(100, $this->mutationService, 15);
 
                 $activePackages = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
                     ->whereNotNull('tracking_number')

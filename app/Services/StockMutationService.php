@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ShopeeOrder;
 use App\Models\ShopeeSetting;
 use App\Models\StockMutation;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -150,13 +151,40 @@ class StockMutationService
             $order = ShopeeOrder::firstOrNew(['order_sn' => $orderSn]);
             $isAlreadyDeducted = $order->exists && $order->stock_deducted;
 
+            $resolvedItems = ! empty($items)
+                ? $items
+                : ($order->exists && ! empty($order->items_data) ? $order->items_data : []);
+
             $fillData = [
                 'shop_id' => $shopId,
                 'order_status' => $status,
                 'total_amount' => $totalAmount,
                 'buyer_username' => $buyer,
-                'items_data' => $items,
+                'items_data' => $resolvedItems,
             ];
+
+            if (! empty($orderData['tracking_number']) && $order->tracking_number !== $orderData['tracking_number']) {
+                $fillData['tracking_number'] = $orderData['tracking_number'];
+            }
+            if (! empty($orderData['shipping_carrier']) && $order->shipping_carrier !== $orderData['shipping_carrier']) {
+                $fillData['shipping_carrier'] = $orderData['shipping_carrier'];
+            }
+            if (! empty($orderData['logistics_status'])) {
+                $fillData['logistics_status'] = $orderData['logistics_status'];
+            }
+            if (! empty($orderData['tracking_data'])) {
+                $fillData['tracking_data'] = $orderData['tracking_data'];
+            }
+            if (! empty($orderData['shipped_at']) && empty($order->shipped_at)) {
+                $fillData['shipped_at'] = $orderData['shipped_at'] instanceof Carbon
+                    ? $orderData['shipped_at']
+                    : Carbon::parse((string) $orderData['shipped_at']);
+            }
+            if (! empty($orderData['delivered_at']) && empty($order->delivered_at)) {
+                $fillData['delivered_at'] = $orderData['delivered_at'] instanceof Carbon
+                    ? $orderData['delivered_at']
+                    : Carbon::parse((string) $orderData['delivered_at']);
+            }
 
             if (! empty($orderData['recipient_address']) && ShopeeOrder::hasRecipientAddressColumn()) {
                 $fillData['recipient_address'] = $orderData['recipient_address'];
@@ -165,8 +193,8 @@ class StockMutationService
             $order->fill($fillData);
 
             // Deduct stock if not already deducted and status is valid
-            if (! $isAlreadyDeducted && in_array($status, ['READY_TO_SHIP', 'PROCESSED', 'COMPLETED'])) {
-                foreach ($items as $item) {
+            if (! $isAlreadyDeducted && in_array($status, ['READY_TO_SHIP', 'PROCESSED', 'SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED'], true)) {
+                foreach ($resolvedItems as $item) {
                     $itemSku = $item['item_sku'] ?? null;
                     $itemId = $item['item_id'] ?? null;
                     $modelId = $item['model_id'] ?? null;
@@ -208,8 +236,8 @@ class StockMutationService
             }
 
             // Handle cancellation (restock if previously deducted)
-            if ($isAlreadyDeducted && in_array($status, ['CANCELLED', 'IN_CANCEL'])) {
-                foreach ($items as $item) {
+            if ($isAlreadyDeducted && in_array($status, ['CANCELLED', 'IN_CANCEL'], true)) {
+                foreach ($resolvedItems as $item) {
                     $itemSku = $item['item_sku'] ?? null;
                     $itemId = $item['item_id'] ?? null;
                     $qty = (int) ($item['model_quantity_purchased'] ?? $item['qty'] ?? 1);
@@ -255,16 +283,9 @@ class StockMutationService
                 if (str_contains($e->getMessage(), 'Duplicate entry') || $e->getCode() == 23000) {
                     $existing = ShopeeOrder::where('order_sn', $orderSn)->first();
                     if ($existing) {
-                        $updateData = [
-                            'shop_id' => $shopId,
-                            'order_status' => $status,
-                            'total_amount' => $totalAmount,
-                            'buyer_username' => $buyer,
-                            'items_data' => $items,
-                        ];
-                        if (! empty($orderData['recipient_address']) && ShopeeOrder::hasRecipientAddressColumn()) {
-                            $updateData['recipient_address'] = $orderData['recipient_address'];
-                        }
+                        $updateData = array_merge($fillData, [
+                            'items_data' => ! empty($items) ? $items : ($existing->items_data ?? []),
+                        ]);
                         $existing->update($updateData);
 
                         return $existing;

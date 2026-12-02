@@ -5,11 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class ShopeeOrder extends Model
 {
     use HasFactory;
+
+    /**
+     * Per-connection memoization for recipient_address column presence check.
+     *
+     * @var array<string, bool>
+     */
+    protected static array $recipientAddressColumnCache = [];
 
     protected $fillable = [
         'order_sn',
@@ -51,8 +59,17 @@ class ShopeeOrder extends Model
      */
     public static function hasRecipientAddressColumn(): bool
     {
+        $connection = DB::getDefaultConnection();
+
+        if (array_key_exists($connection, static::$recipientAddressColumnCache)) {
+            return static::$recipientAddressColumnCache[$connection];
+        }
+
         try {
-            return Schema::hasColumn('shopee_orders', 'recipient_address');
+            $exists = Schema::hasColumn('shopee_orders', 'recipient_address');
+            static::$recipientAddressColumnCache[$connection] = $exists;
+
+            return $exists;
         } catch (\Throwable) {
             return false;
         }

@@ -19,7 +19,7 @@ class ShopeeSyncActiveCommand extends Command
                             {--daemon : Jalankan terus-menerus di background dengan interval delay}
                             {--delay=10 : Jeda istirahat antar penarikan dalam detik (default: 10 detik)}
                             {--batch=1000 : Jumlah maksimal pesanan per batch perputaran (default: 1000)}
-                            {--days=3 : Rentang hari pesanan aktif yang dipindai (default: 3 hari)}';
+                            {--days=15 : Rentang hari pesanan aktif yang dipindai (default: 15 hari, maks 60 hari)}';
 
     /**
      * The console command description.
@@ -36,7 +36,7 @@ class ShopeeSyncActiveCommand extends Command
         $isDaemon = (bool) $this->option('daemon');
         $delay = max(5, (int) $this->option('delay'));
         $batch = min(2000, max(50, (int) $this->option('batch')));
-        $days = min(15, max(1, (int) $this->option('days')));
+        $days = min(60, max(1, (int) $this->option('days')));
 
         $setting = ShopeeSetting::current();
         if (! $isDaemon) {
@@ -78,7 +78,7 @@ class ShopeeSyncActiveCommand extends Command
                     // 2. Direct active orders sweep on first cycle or every ~60s
                     $sweepEvery = max(1, (int) ceil(60 / $delay));
                     if ($setting->fresh()->isConnected() && ($cycle === 1 || $cycle % $sweepEvery === 0)) {
-                        $currentDays = ($cycle % ($sweepEvery * 30) === 0) ? 15 : $days;
+                        $currentDays = ($cycle % ($sweepEvery * 30) === 0) ? max(45, $days) : $days;
                         $result = $shopeeService->syncActiveOrdersIncremental($batch, $mutationService, $currentDays);
 
                         $now = now()->format('Y-m-d H:i:s');

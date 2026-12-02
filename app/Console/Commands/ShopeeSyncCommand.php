@@ -16,7 +16,9 @@ class ShopeeSyncCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'shopee:sync {--orders-days=7 : Rentang hari untuk mengambil pesanan}';
+    protected $signature = 'shopee:sync
+                            {--orders-days=15 : Rentang hari untuk mengambil pesanan terbaru (1-15 hari)}
+                            {--active-days=45 : Rentang hari sapuan pesanan aktif READY_TO_SHIP & PROCESSED (1-60 hari)}';
 
     /**
      * The console command description.
@@ -47,7 +49,13 @@ class ShopeeSyncCommand extends Command
         // 1. Pastikan Token Masih Valid (Auto Refresh jika expired)
         $shopeeService->ensureValidToken();
 
-        // 2. Sinkronkan Produk & Stok dari Shopee ke Gudang
+        // 2. Tarik delta terbaru dari buffer OpenShopee API agar tidak ada perubahan yang terlewat
+        $deltaResult = $shopeeService->syncDeltaFromGateway($mutationService);
+        if (! empty($deltaResult['success'])) {
+            $this->line("[OK] Delta Buffer: {$deltaResult['orders_synced']} pesanan, {$deltaResult['products_synced']} produk.");
+        }
+
+        // 3. Sinkronkan Produk & Stok dari Shopee ke Gudang
         $this->info('Menarik dan menyelaraskan produk & stok Shopee...');
         $productResult = $shopeeService->pullAndSyncProducts($mutationService);
         if ($productResult['success']) {
@@ -56,8 +64,8 @@ class ShopeeSyncCommand extends Command
             $this->error("[FAIL] Produk: {$productResult['error']}");
         }
 
-        // 3. Sinkronkan Pesanan Terbaru dari Shopee
-        $days = (int) $this->option('orders-days');
+        // 4. Sinkronkan Pesanan Terbaru dari Shopee
+        $days = min(15, max(1, (int) $this->option('orders-days')));
         $this->info("Menarik pesanan Shopee {$days} hari terakhir...");
         $orderResult = $shopeeService->pullAndSyncOrders($days, $mutationService);
         if ($orderResult['success']) {
@@ -66,7 +74,14 @@ class ShopeeSyncCommand extends Command
             $this->error("[FAIL] Pesanan: {$orderResult['error']}");
         }
 
-        // 4. Sinkronkan Status Lacak Kurir & Milestone Pengiriman untuk paket yang aktif
+        // 5. Sapuan pesanan aktif (READY_TO_SHIP & PROCESSED termasuk pre-order hingga 45 hari)
+        $activeDays = min(60, max(1, (int) $this->option('active-days')));
+        $activeResult = $shopeeService->syncActiveOrdersIncremental(200, $mutationService, $activeDays);
+        if (! empty($activeResult['success'])) {
+            $this->line("[OK] Pesanan Aktif ({$activeDays}h): {$activeResult['message']}");
+        }
+
+        // 6. Sinkronkan Status Lacak Kurir & Milestone Pengiriman untuk paket yang aktif
         $this->info('Menyelaraskan status pelacakan kurir (Shopee Logistics API)...');
         $activePackages = ShopeeOrder::whereNotIn('order_status', ['COMPLETED', 'CANCELLED', 'IN_CANCEL', 'RETURNED'])
             ->whereNotNull('tracking_number')

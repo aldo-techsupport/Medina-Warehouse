@@ -1396,3 +1396,337 @@ test('local warehouse survives sudden API VPS maintenance without data loss and 
         && ($req['products'][0]['stock'] ?? null) === 30
     );
 });
+
+test('syncDeltaFromGateway does not advance delta cursor when gateway fails', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_delta_fail_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    $initialCursor = '2026-12-01T10:00:00+00:00';
+    Cache::put('openshopee_delta_cursor_iso', $initialCursor, now()->addHours(24));
+    Cache::forget('openshopee_gateway_status_ping');
+
+    Http::fake([
+        'http://openshopee.test/api/v1/status*' => Http::response(['success' => true, 'status' => ['shop_id' => 789012, 'is_connected' => true]], 200),
+        'http://openshopee.test/api/v1/orders*' => Http::response(['success' => false, 'error' => 'Temporary outage'], 500),
+        'http://openshopee.test/api/v1/products*' => Http::response(['success' => false], 500),
+    ]);
+
+    $service = new ShopeeService($setting);
+    $failedRes = $service->syncDeltaFromGateway();
+
+    expect($failedRes['success'])->toBeFalse();
+    expect(Cache::get('openshopee_delta_cursor_iso'))->toBe($initialCursor);
+});
+
+test('syncDeltaFromGateway paginates through all pages and advances delta cursor after completion', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_delta_paginated_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    $initialCursor = '2026-12-01T10:00:00+00:00';
+    Cache::put('openshopee_delta_cursor_iso', $initialCursor, now()->addHours(24));
+    Cache::forget('openshopee_gateway_status_ping');
+
+    $serverTime = '2026-12-02T12:00:00+00:00';
+    Http::fake(function ($request) use ($serverTime) {
+        if (str_contains($request->url(), '/api/v1/status')) {
+            return Http::response(['success' => true, 'status' => ['shop_id' => 789012, 'is_connected' => true]], 200);
+        }
+
+        if (str_contains($request->url(), '/api/v1/orders')) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $page = (int) ($query['page'] ?? 1);
+
+            if ($page === 1) {
+                return Http::response([
+                    'success' => true,
+                    'has_more' => true,
+                    'server_time' => $serverTime,
+                    'orders' => [[
+                        'order_sn' => 'DELTA_PAGE_1_ORD',
+                        'order_status' => 'READY_TO_SHIP',
+                        'buyer_username' => 'buyer_p1',
+                        'total_amount' => 100000,
+                        'tracking_number' => 'SPX-P1',
+                        'shipping_carrier' => 'SPX Standard',
+                        'items' => [],
+                    ]],
+                ], 200);
+            }
+
+            return Http::response([
+                'success' => true,
+                'has_more' => false,
+                'server_time' => $serverTime,
+                'orders' => [[
+                    'order_sn' => 'DELTA_PAGE_2_ORD',
+                    'order_status' => 'PROCESSED',
+                    'buyer_username' => 'buyer_p2',
+                    'total_amount' => 200000,
+                    'tracking_number' => 'SPX-P2',
+                    'shipping_carrier' => 'SPX Standard',
+                    'items' => [],
+                ]],
+            ], 200);
+        }
+
+        return Http::response(['success' => true, 'products' => []], 200);
+    });
+
+    $service = new ShopeeService($setting);
+    $okRes = $service->syncDeltaFromGateway();
+
+    expect($okRes['success'])->toBeTrue();
+    expect($okRes['orders_synced'])->toBe(2);
+    expect(ShopeeOrder::where('order_sn', 'DELTA_PAGE_1_ORD')->first()?->tracking_number)->toBe('SPX-P1');
+    expect(ShopeeOrder::where('order_sn', 'DELTA_PAGE_2_ORD')->first()?->order_status)->toBe('PROCESSED');
+    expect(Cache::get('openshopee_delta_cursor_iso'))->not->toBe($initialCursor);
+});
+
+test('applySyncedOrders preserves existing items_data on status-only updates and forwards extended days window for active sync', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_preserve_items_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    $service = new ShopeeService($setting);
+
+    $service->applySyncedOrders([[
+        'order_sn' => 'PRESERVE_ITEM_ORD_01',
+        'order_status' => 'READY_TO_SHIP',
+        'total_amount' => 150000,
+        'buyer_username' => 'pembeli_tetap',
+        'tracking_number' => 'SPX-KEEP-01',
+        'shipping_carrier' => 'SPX Standard',
+        'logistics_status' => 'LOGISTICS_REQUEST_CREATED',
+        'items' => [[
+            'item_id' => 555001,
+            'item_sku' => 'SKU-KEEP-01',
+            'item_name' => 'Gamis Pre-Order',
+            'model_quantity_purchased' => 2,
+            'model_discounted_price' => 75000,
+        ]],
+    ]]);
+
+    // Status-only update with empty items must keep previously stored items_data and tracking_number
+    $service->applySyncedOrders([[
+        'order_sn' => 'PRESERVE_ITEM_ORD_01',
+        'order_status' => 'PROCESSED',
+        'total_amount' => 150000,
+        'buyer_username' => 'pembeli_tetap',
+        'items' => [],
+    ]]);
+
+    $order = ShopeeOrder::where('order_sn', 'PRESERVE_ITEM_ORD_01')->first();
+    expect($order)->not->toBeNull();
+    expect($order->order_status)->toBe('PROCESSED');
+    expect($order->tracking_number)->toBe('SPX-KEEP-01');
+    expect($order->items_data)->toHaveCount(1);
+    expect($order->items_data[0]['item_sku'])->toBe('SKU-KEEP-01');
+
+    // Extended pre-order active window (45 days) is forwarded to gateway
+    Http::fake([
+        'http://openshopee.test/api/v1/orders/sync-active*' => Http::response([
+            'success' => true,
+            'total_active' => 1,
+            'missing_remaining' => 0,
+            'orders' => [],
+        ], 200),
+    ]);
+
+    $activeRes = $service->syncActiveOrdersIncremental(200, null, 45);
+    expect($activeRes['success'])->toBeTrue();
+
+    Http::assertSent(fn ($req) => str_contains($req->url(), '/api/v1/orders/sync-active')
+        && ($req['days'] ?? null) === 45
+        && ($req['batch'] ?? null) === 200
+    );
+});
+
+test('syncDeltaFromGateway drains paginated order batches and does not advance cursor on API failure', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_delta_paginated_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    $initialCursor = '2026-12-01T10:00:00+00:00';
+    Cache::put('openshopee_delta_cursor_iso', $initialCursor, now()->addHours(24));
+
+    // 1. Failing /api/v1/orders call must NOT advance the delta cursor
+    Http::fake([
+        'http://openshopee.test/api/v1/status*' => Http::response([
+            'success' => true,
+            'status' => ['shop_id' => 789012, 'is_connected' => true],
+        ], 200),
+        'http://openshopee.test/api/v1/orders*' => Http::response(['success' => false, 'error' => 'Gateway busy'], 503),
+        'http://openshopee.test/api/v1/products*' => Http::response(['success' => true, 'products' => []], 200),
+    ]);
+
+    $service = new ShopeeService($setting);
+    $service->syncDeltaFromGateway();
+
+    expect(Cache::get('openshopee_delta_cursor_iso'))->toBe($initialCursor);
+
+    // 2. Paginated /api/v1/orders drains all pages and advances cursor safely
+    $serverTime = '2026-12-02T12:00:10+00:00';
+    Http::fake(function ($request) use ($serverTime) {
+        if (str_contains($request->url(), '/api/v1/status')) {
+            return Http::response([
+                'success' => true,
+                'status' => ['shop_id' => 789012, 'is_connected' => true],
+            ], 200);
+        }
+
+        if (str_contains($request->url(), '/api/v1/orders')) {
+            $page = (int) ($request['page'] ?? 1);
+            if ($page === 1) {
+                return Http::response([
+                    'success' => true,
+                    'orders' => [[
+                        'order_sn' => 'DELTA_PAGE_1_ORD',
+                        'order_status' => 'READY_TO_SHIP',
+                        'buyer_username' => 'buyer_p1',
+                        'total_amount' => 100000,
+                        'tracking_number' => 'SPX_P1',
+                        'shipping_carrier' => 'SPX Express',
+                        'items' => [],
+                    ]],
+                    'has_more' => true,
+                    'server_time' => $serverTime,
+                ], 200);
+            }
+
+            return Http::response([
+                'success' => true,
+                'orders' => [[
+                    'order_sn' => 'DELTA_PAGE_2_ORD',
+                    'order_status' => 'PROCESSED',
+                    'buyer_username' => 'buyer_p2',
+                    'total_amount' => 150000,
+                    'tracking_number' => 'SPX_P2',
+                    'shipping_carrier' => 'SPX Express',
+                    'items' => [],
+                ]],
+                'has_more' => false,
+                'server_time' => $serverTime,
+            ], 200);
+        }
+
+        return Http::response(['success' => true, 'products' => []], 200);
+    });
+
+    $res = $service->syncDeltaFromGateway();
+
+    expect($res['success'])->toBeTrue();
+    expect($res['orders_synced'])->toBe(2);
+    expect(ShopeeOrder::where('order_sn', 'DELTA_PAGE_1_ORD')->first()?->tracking_number)->toBe('SPX_P1');
+    expect(ShopeeOrder::where('order_sn', 'DELTA_PAGE_2_ORD')->first()?->order_status)->toBe('PROCESSED');
+    expect(Cache::get('openshopee_delta_cursor_iso'))->not->toBe($initialCursor);
+});
+
+test('applySyncedOrders preserves existing items_data on status-only updates and saves shipping metadata in one pass', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_preserve_items_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+    ]);
+
+    $service = new ShopeeService($setting);
+
+    // Initial order with item list
+    $service->applySyncedOrders([[
+        'order_sn' => 'ORD_KEEP_ITEMS_01',
+        'order_status' => 'READY_TO_SHIP',
+        'buyer_username' => 'buyer_items',
+        'total_amount' => 250000,
+        'tracking_number' => 'SPXID_INIT_01',
+        'shipping_carrier' => 'SPX Standard',
+        'logistics_status' => 'LOGISTICS_REQUEST_CREATED',
+        'items' => [[
+            'item_id' => 55501,
+            'item_sku' => 'SKU-KEEP-01',
+            'item_name' => 'Gamis Medina',
+            'model_quantity_purchased' => 2,
+            'model_discounted_price' => 125000,
+        ]],
+    ]]);
+
+    // Subsequent status-only update with empty items array must NOT wipe items_data or tracking_number
+    $service->applySyncedOrders([[
+        'order_sn' => 'ORD_KEEP_ITEMS_01',
+        'order_status' => 'PROCESSED',
+        'buyer_username' => 'buyer_items',
+        'total_amount' => 250000,
+        'items' => [],
+    ]]);
+
+    $order = ShopeeOrder::where('order_sn', 'ORD_KEEP_ITEMS_01')->first();
+    expect($order)->not->toBeNull();
+    expect($order->order_status)->toBe('PROCESSED');
+    expect($order->tracking_number)->toBe('SPXID_INIT_01');
+    expect($order->shipping_carrier)->toBe('SPX Standard');
+    expect($order->logistics_status)->toBe('LOGISTICS_REQUEST_CREATED');
+    expect($order->items_data)->toHaveCount(1);
+    expect($order->items_data[0]['item_sku'])->toBe('SKU-KEEP-01');
+});
+
+test('syncActiveOrdersIncremental supports extended pre-order windows up to 60 days', function () {
+    $setting = ShopeeSetting::current();
+    $setting->update([
+        'api_url' => 'http://openshopee.test',
+        'api_key' => 'osk_active_45d_key',
+        'shop_id' => 789012,
+        'remote_connected' => true,
+        'token_expires_at' => now()->addHours(4),
+    ]);
+
+    Http::fake([
+        'http://openshopee.test/api/v1/orders/sync-active*' => Http::response([
+            'success' => true,
+            'total_active' => 1,
+            'synced_this_batch' => 1,
+            'missing_remaining' => 0,
+            'orders' => [[
+                'order_sn' => 'PREORDER_45D_001',
+                'order_status' => 'PROCESSED',
+                'buyer_username' => 'preorder_buyer',
+                'total_amount' => 300000,
+                'tracking_number' => 'SPXID_PO_45D',
+                'shipping_carrier' => 'SPX Standard',
+                'items' => [],
+            ]],
+        ], 200),
+    ]);
+
+    $service = new ShopeeService($setting);
+    $res = $service->syncActiveOrdersIncremental(200, null, 45);
+
+    expect($res['success'])->toBeTrue();
+    expect(ShopeeOrder::where('order_sn', 'PREORDER_45D_001')->exists())->toBeTrue();
+
+    Http::assertSent(fn ($req) => str_contains($req->url(), '/api/v1/orders/sync-active')
+        && ($req['days'] ?? null) === 45
+        && ($req['batch'] ?? null) === 200
+    );
+});

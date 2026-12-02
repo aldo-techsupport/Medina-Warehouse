@@ -11,5 +11,5 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('shopee:sync')
     ->everyMinute()
-    ->withoutOverlapping()
+    ->withoutOverlapping(15)
     ->appendOutputTo(storage_path('logs/shopee_sync.log'));

@@ -242,10 +242,12 @@ class ShopeeService
 
         $pulledProductsFallback = null;
         $pulledOrdersFallback = null;
+        $pullTimeout = app()->runningInConsole() ? 90 : 25;
+        $bufferTimeout = app()->runningInConsole() ? 30 : 20;
 
         if ($this->setting->isConnected()) {
             try {
-                $pullProdRes = $this->client(25)->post('/api/v1/products/pull')->json() ?? [];
+                $pullProdRes = $this->client($pullTimeout)->post('/api/v1/products/pull')->json() ?? [];
                 if (! empty($pullProdRes['success']) && is_array($pullProdRes['products'] ?? null)) {
                     $pulledProductsFallback = $pullProdRes['products'];
                 }
@@ -254,7 +256,7 @@ class ShopeeService
             }
 
             try {
-                $pullOrdRes = $this->client(25)->post('/api/v1/orders/pull', ['days' => 7])->json() ?? [];
+                $pullOrdRes = $this->client($pullTimeout)->post('/api/v1/orders/pull', ['days' => 15])->json() ?? [];
                 if (! empty($pullOrdRes['success']) && is_array($pullOrdRes['orders'] ?? null)) {
                     $pulledOrdersFallback = $pullOrdRes['orders'];
                 }
@@ -264,13 +266,54 @@ class ShopeeService
         }
 
         $ordersPayload = [];
-        $serverTime = now()->subSeconds(5)->toIso8601String();
+        $seenOrderSns = [];
+        $serverTime = null;
+        $ordersFetchedOk = false;
+        $ordersTruncated = false;
+        $maxOrderPages = app()->runningInConsole() ? 100 : 10;
+
         try {
-            $ordersRes = $this->client(15)->get('/api/v1/orders', ['limit' => 500])->json() ?? [];
-            if (! empty($ordersRes['success']) && is_array($ordersRes['orders'] ?? null)) {
-                $ordersPayload = $ordersRes['orders'];
-                $serverTime = (string) ($ordersRes['server_time'] ?? $serverTime);
-            } elseif (is_array($pulledOrdersFallback)) {
+            $page = 1;
+            do {
+                $query = ['limit' => 500];
+                if ($page > 1) {
+                    $query['page'] = $page;
+                }
+
+                $ordersRes = $this->client($bufferTimeout)->get('/api/v1/orders', $query)->json() ?? [];
+                if (empty($ordersRes['success']) || ! is_array($ordersRes['orders'] ?? null)) {
+                    break;
+                }
+
+                $ordersFetchedOk = true;
+                if ($serverTime === null && ! empty($ordersRes['server_time'])) {
+                    $serverTime = (string) $ordersRes['server_time'];
+                }
+
+                $batch = $ordersRes['orders'];
+                $newInBatch = 0;
+                foreach ($batch as $row) {
+                    $sn = (string) ($row['order_sn'] ?? '');
+                    if ($sn !== '' && ! isset($seenOrderSns[$sn])) {
+                        $seenOrderSns[$sn] = true;
+                        $ordersPayload[] = $row;
+                        $newInBatch++;
+                    }
+                }
+
+                $hasMore = (bool) ($ordersRes['has_more'] ?? ($ordersRes['meta']['has_more'] ?? false));
+                if (! $hasMore || $newInBatch === 0) {
+                    break;
+                }
+
+                $page++;
+                if ($page > $maxOrderPages) {
+                    $ordersTruncated = true;
+                    break;
+                }
+            } while (true);
+
+            if (! $ordersFetchedOk && is_array($pulledOrdersFallback)) {
                 $ordersPayload = $pulledOrdersFallback;
             }
         } catch (Throwable $e) {
@@ -280,13 +323,40 @@ class ShopeeService
         }
 
         $productsPayload = [];
+        $seenItemIds = [];
         try {
-            $productsRes = $this->client(15)->get('/api/v1/products', ['limit' => 500])->json() ?? [];
-            if (! empty($productsRes['success']) && is_array($productsRes['products'] ?? null)) {
-                $productsPayload = $productsRes['products'];
-            } elseif (is_array($pulledProductsFallback)) {
-                $productsPayload = $pulledProductsFallback;
-            }
+            $prodPage = 1;
+            do {
+                $prodQuery = ['limit' => 500];
+                if ($prodPage > 1) {
+                    $prodQuery['page'] = $prodPage;
+                }
+
+                $productsRes = $this->client($bufferTimeout)->get('/api/v1/products', $prodQuery)->json() ?? [];
+                if (empty($productsRes['success']) || ! is_array($productsRes['products'] ?? null)) {
+                    if ($prodPage === 1 && is_array($pulledProductsFallback)) {
+                        $productsPayload = $pulledProductsFallback;
+                    }
+                    break;
+                }
+
+                $newInBatch = 0;
+                foreach ($productsRes['products'] as $row) {
+                    $key = (string) ($row['item_id'] ?? '').':'.(string) ($row['model_id'] ?? 0);
+                    if ($key !== ':0' && ! isset($seenItemIds[$key])) {
+                        $seenItemIds[$key] = true;
+                        $productsPayload[] = $row;
+                        $newInBatch++;
+                    }
+                }
+
+                $hasMoreProducts = (bool) ($productsRes['has_more'] ?? ($productsRes['meta']['has_more'] ?? false));
+                if (! $hasMoreProducts || $newInBatch === 0) {
+                    break;
+                }
+
+                $prodPage++;
+            } while ($prodPage <= 20);
         } catch (Throwable $e) {
             if (is_array($pulledProductsFallback)) {
                 $productsPayload = $pulledProductsFallback;
@@ -299,7 +369,10 @@ class ShopeeService
 
         $syncedProducts = $this->applySyncedProducts($productsPayload, true);
 
-        Cache::put('openshopee_delta_cursor_iso', $serverTime, now()->addHours(24));
+        if ($ordersFetchedOk && ! $ordersTruncated) {
+            $cursorIso = $this->computeSafeCursorIso($serverTime);
+            Cache::put('openshopee_delta_cursor_iso', $cursorIso, now()->addHours(24));
+        }
         Cache::put('shopee_live_products_sync_lock', time(), now()->addSeconds(15));
         Cache::put('shopee_live_orders_sync_lock', time(), now()->addSeconds(15));
 
@@ -861,6 +934,21 @@ class ShopeeService
     }
 
     /**
+     * Compute a safe delta cursor ISO timestamp with a small overlap window so orders updated
+     * within the same second as server_time are never skipped.
+     */
+    protected function computeSafeCursorIso(?string $serverTime = null): string
+    {
+        try {
+            $parsed = ! empty($serverTime) ? Carbon::parse($serverTime) : now();
+
+            return $parsed->subSeconds(2)->toIso8601String();
+        } catch (Throwable) {
+            return now()->subSeconds(5)->toIso8601String();
+        }
+    }
+
+    /**
      * Apply normalized Shopee order payloads to local Warehouse database & stock mutations.
      *
      * @param  array<int, array<string, mixed>>  $orders
@@ -868,59 +956,54 @@ class ShopeeService
      */
     public function applySyncedOrders(array $orders, ?StockMutationService $mutationService = null): array
     {
+        if (empty($orders)) {
+            return [];
+        }
+
         $mutationService = $mutationService ?? new StockMutationService($this);
+        $defaultShopId = $this->setting->shop_id;
         $syncedOrders = [];
 
-        foreach ($orders as $orderPayload) {
-            $orderSn = $orderPayload['order_sn'] ?? null;
-            if (! $orderSn) {
-                continue;
-            }
+        foreach (array_chunk($orders, 100) as $orderChunk) {
+            $chunkSynced = DB::transaction(function () use ($orderChunk, $mutationService, $defaultShopId): array {
+                $results = [];
 
-            $items = $orderPayload['items'] ?? ($orderPayload['items_data'] ?? []);
-            $orderData = [
-                'order_sn' => $orderSn,
-                'shop_id' => $orderPayload['shop_id'] ?? $this->setting->shop_id,
-                'order_status' => $orderPayload['order_status'] ?? 'READY_TO_SHIP',
-                'total_amount' => $orderPayload['total_amount'] ?? 0,
-                'buyer_username' => $orderPayload['buyer_username'] ?? 'Shopee Customer',
-                'tracking_number' => $orderPayload['tracking_number'] ?? null,
-                'shipping_carrier' => $orderPayload['shipping_carrier'] ?? null,
-                'recipient_address' => $orderPayload['recipient_address'] ?? null,
-                'items' => $items,
-            ];
+                foreach ($orderChunk as $orderPayload) {
+                    $orderSn = $orderPayload['order_sn'] ?? null;
+                    if (! $orderSn) {
+                        continue;
+                    }
 
-            if (! empty($orderData['recipient_address'])) {
-                Cache::put("courier_order_address_{$orderSn}", $orderData['recipient_address'], now()->addDays(7));
-            }
+                    $items = $orderPayload['items'] ?? ($orderPayload['items_data'] ?? []);
+                    $orderData = [
+                        'order_sn' => $orderSn,
+                        'shop_id' => $orderPayload['shop_id'] ?? $defaultShopId,
+                        'order_status' => $orderPayload['order_status'] ?? 'READY_TO_SHIP',
+                        'total_amount' => $orderPayload['total_amount'] ?? 0,
+                        'buyer_username' => $orderPayload['buyer_username'] ?? 'Shopee Customer',
+                        'tracking_number' => $orderPayload['tracking_number'] ?? null,
+                        'shipping_carrier' => $orderPayload['shipping_carrier'] ?? null,
+                        'logistics_status' => $orderPayload['logistics_status'] ?? null,
+                        'tracking_data' => $orderPayload['tracking_data'] ?? null,
+                        'shipped_at' => $orderPayload['shipped_at'] ?? null,
+                        'delivered_at' => $orderPayload['delivered_at'] ?? null,
+                        'recipient_address' => $orderPayload['recipient_address'] ?? null,
+                        'items' => $items,
+                    ];
 
-            $processed = $mutationService->processShopeeOrder($orderData);
+                    if (! empty($orderData['recipient_address'])) {
+                        Cache::put("courier_order_address_{$orderSn}", $orderData['recipient_address'], now()->addDays(7));
+                    }
 
-            $extraUpdates = [];
-            if (! empty($orderData['tracking_number']) && $processed->tracking_number !== $orderData['tracking_number']) {
-                $extraUpdates['tracking_number'] = $orderData['tracking_number'];
-            }
-            if (! empty($orderData['shipping_carrier']) && $processed->shipping_carrier !== $orderData['shipping_carrier']) {
-                $extraUpdates['shipping_carrier'] = $orderData['shipping_carrier'];
-            }
-            if (! empty($orderPayload['logistics_status'])) {
-                $extraUpdates['logistics_status'] = $orderPayload['logistics_status'];
-            }
-            if (! empty($orderPayload['tracking_data'])) {
-                $extraUpdates['tracking_data'] = $orderPayload['tracking_data'];
-            }
-            if (! empty($orderPayload['shipped_at']) && empty($processed->shipped_at)) {
-                $extraUpdates['shipped_at'] = Carbon::parse($orderPayload['shipped_at']);
-            }
-            if (! empty($orderPayload['delivered_at']) && empty($processed->delivered_at)) {
-                $extraUpdates['delivered_at'] = Carbon::parse($orderPayload['delivered_at']);
-            }
+                    $results[] = $mutationService->processShopeeOrder($orderData);
+                }
 
-            if (! empty($extraUpdates)) {
-                $processed->update($extraUpdates);
-            }
+                return $results;
+            });
 
-            $syncedOrders[] = $processed;
+            foreach ($chunkSynced as $syncedOrder) {
+                $syncedOrders[] = $syncedOrder;
+            }
         }
 
         return $syncedOrders;
@@ -931,14 +1014,16 @@ class ShopeeService
      *
      * @return array<string, mixed>
      */
-    public function pullAndSyncProducts(?StockMutationService $mutationService = null): array
+    public function pullAndSyncProducts(?StockMutationService $mutationService = null, ?int $timeout = null): array
     {
         if (! $this->setting->isConnected()) {
             return ['success' => false, 'error' => 'OpenShopee API belum terhubung ke toko Shopee.'];
         }
 
+        $resolvedTimeout = $timeout ?? (app()->runningInConsole() ? 60 : 25);
+
         try {
-            $response = $this->client(8)->post('/api/v1/products/pull');
+            $response = $this->client($resolvedTimeout)->post('/api/v1/products/pull');
             $data = $response->json() ?? [];
 
             if (! $response->successful() || empty($data['success'])) {
@@ -962,7 +1047,7 @@ class ShopeeService
                 'message' => 'Berhasil mensinkronkan '.count($syncedProducts).' produk dari OpenShopee API.',
                 'products' => $syncedProducts,
             ];
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             Log::warning('OpenShopee API pullAndSyncProducts error: '.$e->getMessage());
             Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
             Cache::put('shopee_live_products_sync_lock', time(), now()->addMinutes(2));
@@ -976,14 +1061,16 @@ class ShopeeService
      *
      * @return array<string, mixed>
      */
-    public function pullAndSyncOrders(int $days = 3, ?StockMutationService $mutationService = null): array
+    public function pullAndSyncOrders(int $days = 3, ?StockMutationService $mutationService = null, ?int $timeout = null): array
     {
         if (! $this->setting->isConnected()) {
             return ['success' => false, 'error' => 'OpenShopee API belum terhubung ke toko Shopee.'];
         }
 
+        $resolvedTimeout = $timeout ?? (app()->runningInConsole() ? 90 : 30);
+
         try {
-            $response = $this->client(8)->post('/api/v1/orders/pull', ['days' => $days]);
+            $response = $this->client($resolvedTimeout)->post('/api/v1/orders/pull', ['days' => $days]);
             $data = $response->json() ?? [];
 
             if (! $response->successful() || empty($data['success'])) {
@@ -1006,7 +1093,7 @@ class ShopeeService
                 'message' => 'Berhasil mensinkronkan '.count($syncedOrders).' pesanan dari OpenShopee API.',
                 'orders' => $syncedOrders,
             ];
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             Log::warning('OpenShopee API pullAndSyncOrders error: '.$e->getMessage());
             Cache::put('openshopee_vps_maintenance_breaker', true, now()->addMinutes(2));
             Cache::put('shopee_live_orders_sync_lock', time(), now()->addMinutes(2));
@@ -1016,11 +1103,11 @@ class ShopeeService
     }
 
     /**
-     * Fast delta synchronization from OpenShopee API buffer (for real-time UI polling).
+     * Fast delta synchronization from OpenShopee API buffer (for real-time UI polling & CLI catch-up).
      *
      * @return array<string, mixed>
      */
-    public function syncDeltaFromGateway(?StockMutationService $mutationService = null): array
+    public function syncDeltaFromGateway(?StockMutationService $mutationService = null, ?int $maxPages = null): array
     {
         if (! $this->setting->hasApiBridge()) {
             return ['success' => false, 'error' => 'Koneksi OpenShopee API belum dikonfigurasi.'];
@@ -1028,35 +1115,90 @@ class ShopeeService
 
         $cursorKey = 'openshopee_delta_cursor_iso';
         $updatedSince = Cache::get($cursorKey);
+        $pageLimit = 500;
+        $resolvedMaxPages = $maxPages ?? (app()->runningInConsole() ? 50 : 5);
+        $requestTimeout = app()->runningInConsole() ? 30 : 15;
 
         try {
             $this->syncGatewayStatus();
 
-            $params = $updatedSince ? ['updated_since' => $updatedSince, 'limit' => 100] : ['limit' => 100];
-            $ordersRes = $this->client(10)->get('/api/v1/orders', $params)->json() ?? [];
-            $productsRes = $this->client(10)->get('/api/v1/products', $params)->json() ?? [];
+            $allOrderPayloads = [];
+            $seenOrderSns = [];
+            $ordersFetchedOk = false;
+            $ordersTruncated = false;
+            $serverTime = null;
+            $page = 1;
 
-            $syncedOrders = [];
-            if (! empty($ordersRes['success']) && ! empty($ordersRes['orders'])) {
-                $syncedOrders = $this->applySyncedOrders($ordersRes['orders'], $mutationService);
+            do {
+                $orderParams = ['limit' => $pageLimit];
+                if ($updatedSince) {
+                    $orderParams['updated_since'] = $updatedSince;
+                }
+                if ($page > 1) {
+                    $orderParams['page'] = $page;
+                }
+
+                $ordersRes = $this->client($requestTimeout)->get('/api/v1/orders', $orderParams)->json() ?? [];
+                if (empty($ordersRes['success']) || ! is_array($ordersRes['orders'] ?? null)) {
+                    break;
+                }
+
+                $ordersFetchedOk = true;
+                if ($serverTime === null && ! empty($ordersRes['server_time'])) {
+                    $serverTime = (string) $ordersRes['server_time'];
+                }
+
+                $batch = $ordersRes['orders'];
+                $newInBatch = 0;
+                foreach ($batch as $row) {
+                    $sn = (string) ($row['order_sn'] ?? '');
+                    if ($sn !== '' && ! isset($seenOrderSns[$sn])) {
+                        $seenOrderSns[$sn] = true;
+                        $allOrderPayloads[] = $row;
+                        $newInBatch++;
+                    }
+                }
+
+                $hasMore = (bool) ($ordersRes['has_more'] ?? ($ordersRes['meta']['has_more'] ?? false));
+                if (! $hasMore || $newInBatch === 0) {
+                    break;
+                }
+
+                $page++;
+                if ($page > $resolvedMaxPages) {
+                    $ordersTruncated = true;
+                    break;
+                }
+            } while (true);
+
+            $productParams = ['limit' => $pageLimit];
+            if ($updatedSince) {
+                $productParams['updated_since'] = $updatedSince;
             }
+            $productsRes = $this->client($requestTimeout)->get('/api/v1/products', $productParams)->json() ?? [];
+
+            $syncedOrders = ! empty($allOrderPayloads)
+                ? $this->applySyncedOrders($allOrderPayloads, $mutationService)
+                : [];
 
             $syncedProducts = [];
             if (! empty($productsRes['success']) && ! empty($productsRes['products'])) {
                 $syncedProducts = $this->applySyncedProducts($productsRes['products']);
             }
 
-            $nextCursor = $ordersRes['server_time'] ?? now()->subSeconds(5)->toIso8601String();
-            Cache::put($cursorKey, $nextCursor, now()->addHours(24));
+            if ($ordersFetchedOk && ! $ordersTruncated) {
+                Cache::put($cursorKey, $this->computeSafeCursorIso($serverTime), now()->addHours(24));
+            }
 
             if (! empty($syncedOrders) || ! empty($syncedProducts)) {
                 $this->setting->update(['last_synced_at' => now()]);
             }
 
             return [
-                'success' => true,
+                'success' => $ordersFetchedOk || ! empty($productsRes['success']),
                 'orders_synced' => count($syncedOrders),
                 'products_synced' => count($syncedProducts),
+                'truncated' => $ordersTruncated,
             ];
         } catch (Throwable $e) {
             return ['success' => false, 'error' => $e->getMessage()];
@@ -1074,10 +1216,12 @@ class ShopeeService
             return ['success' => false, 'error' => 'OpenShopee API belum terhubung ke toko Shopee'];
         }
 
+        $resolvedTimeout = app()->runningInConsole() ? 90 : 35;
+
         try {
-            $response = $this->client(25)->post('/api/v1/orders/sync-active', [
+            $response = $this->client($resolvedTimeout)->post('/api/v1/orders/sync-active', [
                 'batch' => $batchLimit,
-                'days' => $daysWindow,
+                'days' => min(60, max(1, $daysWindow)),
             ]);
 
             $data = $response->json() ?? [];
@@ -1099,7 +1243,7 @@ class ShopeeService
                 'missing_remaining' => $data['missing_remaining'] ?? 0,
                 'message' => $data['message'] ?? ('Berhasil mensinkronkan '.count($syncedOrders).' pesanan aktif.'),
             ];
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             return ['success' => false, 'error' => $e->getMessage()];
         }
     }
